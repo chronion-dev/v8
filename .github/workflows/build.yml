@@ -48,6 +48,10 @@ jobs:
           - target: windows-x64
             os: windows-latest
             required: false
+    # Windows: use the Visual Studio already on the runner instead of
+    # depot_tools' packaged toolchain, which needs gclient. Ignored elsewhere.
+    env:
+      DEPOT_TOOLS_WIN_TOOLCHAIN: 0
     steps:
       - name: Free disk space (Linux)
         if: runner.os == 'Linux'

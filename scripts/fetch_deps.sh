@@ -120,8 +120,20 @@ if [ "$HOST_OS" = "linux" ]; then
   fi
 else
   log "llvm-libclang (pip libclang, $HOST_OS)"
-  python3 -m pip install --quiet --disable-pip-version-check libclang
-  libclang_paths="$(python3 "$REPO_ROOT/scripts/find_libclang.py")"
+  # Homebrew and distro pythons are marked externally managed (PEP 668), so the
+  # wheel goes into a throwaway venv instead of the system interpreter.
+  LIBCLANG_VENV="$REPO_ROOT/.chronion-tools/libclang-venv"
+  if [ ! -x "$LIBCLANG_VENV/bin/python" ] && [ ! -x "$LIBCLANG_VENV/Scripts/python.exe" ]; then
+    python3 -m venv "$LIBCLANG_VENV" || die "python3 -m venv failed"
+  fi
+  if [ -x "$LIBCLANG_VENV/bin/python" ]; then
+    LIBCLANG_PY="$LIBCLANG_VENV/bin/python"
+  else
+    LIBCLANG_PY="$LIBCLANG_VENV/Scripts/python.exe"
+  fi
+  "$LIBCLANG_PY" -m pip install --quiet --disable-pip-version-check libclang \
+    || die "pip install libclang failed"
+  libclang_paths="$("$LIBCLANG_PY" "$REPO_ROOT/scripts/find_libclang.py")"
   LIBCLANG_SO="$(printf '%s' "$libclang_paths" | cut -f1)"
   LIBCLANG_BINDINGS="$(printf '%s' "$libclang_paths" | cut -f2)"
   [ -n "$LIBCLANG_SO" ] || die "pip libclang did not provide a native library"
