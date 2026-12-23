@@ -6,7 +6,7 @@
 #
 #   third_party/fp16/src            Maratyszcza/FP16   (pinned from the tree DEPS)
 #   third_party/highway/src         google/highway     (pinned from the tree DEPS)
-#   third_party/abseil-cpp/absl     abseil-cpp LTS
+#   third_party/abseil-cpp/absl     Chromium's abseil-cpp fork (see below)
 #   third_party/llvm-libc/src       shim only, see shims/
 #   third_party/llvm-libclang       libclang for metagen
 #                                   Linux: Chromium GCS tarball (sha256 pinned)
@@ -37,8 +37,12 @@ FP16_REV="782eea126dc5c755827be751a099eb01826175cf"
 FP16_URL="https://chromium.googlesource.com/external/github.com/Maratyszcza/FP16.git"
 HIGHWAY_REV="2607d3b5b0113992fe84d3848859eae13b3b52c1"
 HIGHWAY_URL="https://chromium.googlesource.com/external/github.com/google/highway.git"
-ABSEIL_REV="20240722.1"
-ABSEIL_URL="https://github.com/abseil/abseil-cpp.git"
+# Chromium's fork, not upstream abseil: the per-directory BUILD.gn files in this
+# tree list files Chromium added (absl/base/casts.cc is one), so an upstream
+# checkout leaves those targets with no input. Verified complete: every source
+# named by every absl/**/BUILD.gn exists at this revision.
+ABSEIL_REV="668779a390ada1db7ef82fe598766db13a38810b"
+ABSEIL_URL="https://chromium.googlesource.com/chromium/src/third_party/abseil-cpp"
 LIBCLANG_URL="https://storage.googleapis.com/chromium-browser-clang/Linux_x64/rust-libclang-8a9dd7abdf013ec10cfeaaa3685feba18ef1c90c-6-llvmorg-24-init-14453-ge063be79.tar.xz"
 LIBCLANG_SHA="693fd176a27508efb6cbc06b7db9c64abfc19497664dbaf4a9f4d489b8b4239a"
 
