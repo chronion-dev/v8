@@ -15,6 +15,29 @@ log()  { printf '\n==> %s\n' "$*"; }
 info() { printf '    %s\n' "$*"; }
 die()  { printf 'error: %s\n' "$*" >&2; exit 1; }
 
+log "making //build/config/clang/BUILD.gn tolerate a system clang layout"
+python3 - "$REPO_ROOT/build/config/clang/BUILD.gn" <<'PY'
+import sys
+
+path = sys.argv[1]
+text = open(path).read()
+old = """      _lib_file = "${_prefix}clang_rt.${_libname}${_suffix}.${_ext}"
+      libs = [ "$_clang_lib_dir/$_dir/$_lib_file" ]"""
+new = """      _lib_file = "${_prefix}clang_rt.${_libname}${_suffix}.${_ext}"
+      _lib_path = "$_clang_lib_dir/$_dir/$_lib_file"
+      # Chronion: a distro clang keeps its runtimes under a different directory
+      # name than Chromium's hermetic one (Ubuntu uses lib/linux/) and its driver
+      # locates them itself, so only add the explicit path when it exists.
+      if (exec_script("//build/gn_file_exists.py", [ _lib_path ], "value")) {
+        libs = [ _lib_path ]
+      }"""
+if old in text:
+    open(path, "w").write(text.replace(old, new))
+    print("    runtime paths made conditional")
+else:
+    print("    already conditional")
+PY
+
 log "making //build/find_depot_tools.py tolerate a missing depot_tools"
 python3 - "$REPO_ROOT/build/find_depot_tools.py" <<'PY'
 import sys

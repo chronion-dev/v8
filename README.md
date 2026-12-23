@@ -145,7 +145,7 @@ The snapshot blob is available as `ChronionV8_SNAPSHOT_BLOB`; pass it to
 | --- | --- |
 | Tree distilled (x64 + arm64, Linux/macOS/Windows/Android) | done |
 | `gn gen` (gn 2614, same revision as CI) | **green**: 665 targets from 119 build files |
-| Layer build (`v8` + libbase + libplatform + snapshot) | not yet attempted |
+| Layer build (`v8` + libbase + libplatform + snapshot) | first attempt reached the link step; blocked on clang runtime paths, now fixed |
 | macOS / Windows jobs | advisory (`continue-on-error`); both now reach `gn gen` |
 | Archive packing and leak assertions | implemented, unit-exercised locally, asserted in CI |
 
