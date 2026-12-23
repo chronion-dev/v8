@@ -71,9 +71,18 @@ ARGS_FILE="$REPO_ROOT/args/v8.gn"
 
 CLANG_BIN="$CLANG_BASE/bin/clang"
 [ -x "$CLANG_BIN" ] || CLANG_BIN="$CLANG_BASE/bin/clang.exe"
+# clang_version is not the compiler's version string: gn composes
+# <clang_base_path>/lib/clang/<clang_version> from it and expects that directory
+# to hold the resource headers (include/stddef.h and friends), which metagen
+# parses. A hermetic Chromium clang names that directory after the full version;
+# a distro clang truncates it (Ubuntu 20.1.8 ships lib/clang/20). Ask the driver.
+CLANG_VERSION="$(basename "$("$CLANG_BIN" -print-resource-dir 2>/dev/null)" 2>/dev/null || true)"
+if [ -z "$CLANG_VERSION" ] || [ "$CLANG_VERSION" = "." ]; then
+  CLANG_VERSION="$("$CLANG_BIN" -dumpversion)"
+fi
 GN_ARGS="$(cat "$ARGS_FILE")
 clang_base_path = \"$CLANG_BASE\"
-clang_version = \"$("$CLANG_BIN" -dumpversion)\"
+clang_version = \"$CLANG_VERSION\"
 "
 # Non-Linux hosts point metagen at the pip libclang instead of a bundled one.
 if [ -s "$REPO_ROOT/.chronion-tools/metagen.gn" ]; then
