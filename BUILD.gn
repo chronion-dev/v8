@@ -1,0 +1,18 @@
+# Root target for the standalone Chronion V8 tree.
+#
+# `gn gen out/core` builds exactly the layer audited in M5Devs/Chronion:
+# v8, v8_libbase, v8_libplatform and v8_snapshot. Nothing from Chromium's
+# content/, blink/ or chrome/ participates.
+
+group("gn_all") {
+  deps = [
+    "//v8:v8",
+    "//v8:v8_libbase",
+    "//v8:v8_libplatform",
+    "//v8:v8_snapshot",
+  ]
+}
+
+group("default") {
+  deps = [ ":gn_all" ]
+}

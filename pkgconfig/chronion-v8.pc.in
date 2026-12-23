@@ -1,0 +1,11 @@
+prefix=@CMAKE_INSTALL_PREFIX@
+exec_prefix=${prefix}
+libdir=${prefix}/lib
+includedir=${prefix}/include
+
+Name: chronion-v8
+Description: Standalone Chronion V8 layer (v8_objects + libbase + libplatform)
+URL: https://github.com/chronion-dev/v8
+Version: @CHRONION_V8_VERSION@
+Libs: -L${libdir} -lv8_objects -lv8_libbase -lv8_libplatform -ldl -lpthread -lm
+Cflags: -I${includedir}

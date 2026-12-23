@@ -1,0 +1,48 @@
+# Chronion V8 build args.
+#
+# Verified against the audited layer from M5Devs/Chronion run 50870306178
+# (docs/v8-binary-audit.md): same optimisation level, same three archives,
+# same snapshot blob. Deviations from the Chromium-tree build are marked.
+
+is_debug = false
+dcheck_always_on = false
+symbol_level = 0
+v8_symbol_level = 0
+blink_symbol_level = 0
+is_component_build = false
+use_thin_lto = false
+use_sysroot = false
+treat_warnings_as_errors = false
+fatal_linker_warnings = false
+
+# System libstdc++ instead of Chromium's libc++; keeps the tree free of
+# third_party/libc++ and third_party/libc++abi.
+use_custom_libcxx = false
+use_custom_libcxx_for_host = false
+
+# No Chromium sandbox, matching the audited build.
+v8_enable_sandbox = false
+enable_rust = false
+enable_pdf = false
+enable_printing = false
+use_dawn = false
+skia_use_dawn = false
+use_llvm_libatomic = false
+enable_perfetto_re2 = false
+
+# V8 surface.
+v8_monolithic = false
+v8_use_external_startup_data = true
+v8_enable_webassembly = true
+v8_enable_maglev = true
+v8_enable_temporal_support = true
+v8_enable_inspector = true
+v8_enable_i18n_support = false
+v8_use_perfetto = false
+v8_enable_gdbjit = false
+v8_enable_test_features = false
+v8_enable_etw_stack_walker = false
+
+# Fat archives: consumers get linkable .a files straight from the artifact,
+# never `!<thin>` placeholders that point at out/ paths.
+use_thin_archive = false

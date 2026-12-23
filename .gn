@@ -1,0 +1,25 @@
+# GN entry point for the standalone Chronion V8 tree.
+#
+# This repository is a distilled subset of the Chromium 143.0.7499.0 tree:
+# `v8/`, `build/`, `build_overrides/` and the small `third_party/` shims V8's
+# BUILD.gn needs. There is no chrome/, content/, blink/, skia/ or base/ here.
+
+buildconfig = "//build/config/BUILDCONFIG.gn"
+
+# The host Python is enough: no hermetic cpython3 checkout is shipped.
+script_executable = "python3"
+
+default_args = {
+  is_clang = true
+  clang_use_chrome_plugins = false
+  use_custom_libcxx = false
+  use_sysroot = false
+  use_lld = true
+  is_component_build = false
+  v8_monolithic = false
+  v8_use_external_startup_data = true
+  v8_enable_i18n_support = false
+  v8_enable_sandbox = false
+  treat_warnings_as_errors = false
+  enable_rust = false
+}

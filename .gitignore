@@ -1,0 +1,12 @@
+# Build output
+out/
+dist/
+.chronion-tools/
+
+# Python
+__pycache__/
+*.pyc
+
+# Editors
+.vscode/
+.idea/
