@@ -3,14 +3,22 @@ name: build
 on:
   push:
     branches: [main]
-    tags: ["143.0.7499.0"]
+    tags: ["*"]
   pull_request:
   workflow_dispatch:
     inputs:
       gen_only:
         description: "Only run gn gen (skip compilation)"
         type: boolean
+        default: true
+      publish_release:
+        description: "Attach the artifact to a GitHub release"
+        type: boolean
         default: false
+      release_tag:
+        description: "Release tag to publish"
+        type: string
+        default: "143.0.7499.0"
 
 permissions:
   contents: write
@@ -21,11 +29,28 @@ env:
 
 jobs:
   v8:
-    name: v8 layer
-    runs-on: ubuntu-latest
-    timeout-minutes: 180
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 240
+    # Only the Linux x64 build is required; the other targets are declared
+    # supported-but-unverified until their first green run.
+    continue-on-error: ${{ matrix.required == false }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x64
+            os: ubuntu-latest
+            required: true
+          - target: macos-arm64
+            os: macos-latest
+            required: false
+          - target: windows-x64
+            os: windows-latest
+            required: false
     steps:
-      - name: Free disk space
+      - name: Free disk space (Linux)
+        if: runner.os == 'Linux'
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
             /opt/hostedtoolcache/CodeQL /usr/local/share/boost "$AGENT_TOOLSDIRECTORY" || true
@@ -34,45 +59,63 @@ jobs:
 
       - uses: actions/checkout@v4
 
-      - name: Host prerequisites
+      - name: Host prerequisites (Linux)
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            ninja-build python3 curl git unzip xz-utils clang lld \
-            libc++-dev libc++abi-dev
+            ninja-build python3 curl git unzip xz-utils clang lld
           clang --version
 
+      - name: Host prerequisites (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          command -v ninja || brew install ninja
+          xcode-select -p
+          clang++ --version
+
+      - name: Host prerequisites (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          choco install ninja -y --no-progress || true
+          export PATH="/c/Program Files/LLVM/bin:/c/ProgramData/chocolatey/bin:$PATH"
+          clang++ --version
+
       - name: Toolchain (gn v2614, clang)
+        shell: bash
         run: ./scripts/setup_env.sh
 
       - name: Fetch dependencies
+        shell: bash
         run: ./scripts/fetch_deps.sh
 
       - name: Apply patches
+        shell: bash
         run: ./scripts/apply_patches.sh
 
       - name: gn gen
+        shell: bash
         run: ./scripts/build_v8.sh --gen-only
 
       - name: Build
         if: ${{ inputs.gen_only != true }}
+        shell: bash
         run: ./scripts/build_v8.sh
 
       - name: Verify artifact
         if: ${{ inputs.gen_only != true }}
+        shell: bash
         run: |
           set -euo pipefail
           for a in dist/lib/*.a; do
             head -c 8 "$a" | grep -q '!<arch>' || { echo "$a is not a fat archive"; exit 1; }
           done
-          obj=$(stat -c%s dist/lib/libv8_objects.a)
+          obj=$(wc -c < dist/lib/libv8_objects.a)
           echo "libv8_objects.a = $obj bytes"
           test "$obj" -gt 10000000
-          if ar t dist/lib/libv8_objects.a | grep -qE 'torque-(compiler|parser)\.o|implementation-visitor\.o|test-torque'; then
-            echo "error: torque build tooling leaked into libv8_objects.a"; exit 1
-          fi
-          if ar t dist/lib/libv8_objects.a | grep -q 'json-parser\.o'; then
-            echo "runtime src/json/json-parser.o present"
+          if ar t dist/lib/libv8_objects.a | grep -qE 'torque-(compiler|parser)\.o|implementation-visitor\.o|test-torque|mksnapshot\.o'; then
+            echo "error: build tooling leaked into libv8_objects.a"; exit 1
           fi
           cat dist/manifest.txt
 
@@ -80,19 +123,19 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: chronion-v8-${{ github.sha }}
+          name: chronion-v8-${{ matrix.target }}
           path: dist/
           if-no-files-found: warn
           retention-days: 30
 
       - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/')
+        if: ${{ (startsWith(github.ref, 'refs/tags/') || inputs.publish_release) && matrix.required }}
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ inputs.release_tag || github.ref_name }}
           files: |
             dist/lib/libv8_objects.a
             dist/lib/libv8_libbase.a
             dist/lib/libv8_libplatform.a
             dist/lib/snapshot_blob.bin
             dist/manifest.txt
-          name: Chronion V8 ${{ env.CHRONION_VERSION }}

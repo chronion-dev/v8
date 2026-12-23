@@ -19,7 +19,13 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT="$REPO_ROOT/out/core"
 DEST="$REPO_ROOT/dist"
-JOBS="$(nproc 2>/dev/null || echo 4)"
+if command -v nproc >/dev/null 2>&1; then
+  JOBS="$(nproc)"
+elif command -v sysctl >/dev/null 2>&1; then
+  JOBS="$(sysctl -n hw.ncpu 2>/dev/null || echo 4)"
+else
+  JOBS="${NUMBER_OF_PROCESSORS:-4}"
+fi
 GEN_ONLY=0
 
 while [ $# -gt 0 ]; do
@@ -37,13 +43,23 @@ log()  { printf '\n==> %s\n' "$*"; }
 info() { printf '    %s\n' "$*"; }
 die()  { printf 'error: %s\n' "$*" >&2; exit 1; }
 
-# V8's metagen dlopens libclang; an inherited LD_LIBRARY_PATH pointing at a
-# different libstdc++ segfaults it. Only opt out when explicitly asked.
-if [ "${CHRONION_KEEP_LD_LIBRARY_PATH:-0}" != "1" ]; then
+[ -f "$REPO_ROOT/.chronion-tools/env.sh" ] && . "$REPO_ROOT/.chronion-tools/env.sh"
+
+# Linux only: V8's metagen dlopens libclang, and an inherited LD_LIBRARY_PATH
+# pointing at a different libstdc++ segfaults it. Opt out with
+# CHRONION_KEEP_LD_LIBRARY_PATH=1.
+HOST_OS="${CHRONION_HOST_OS:-}"
+if [ -z "$HOST_OS" ]; then
+  case "$(uname -s)" in
+    Linux*) HOST_OS=linux ;;
+    Darwin*) HOST_OS=mac ;;
+    *) HOST_OS=windows ;;
+  esac
+fi
+if [ "$HOST_OS" = "linux" ] && [ "${CHRONION_KEEP_LD_LIBRARY_PATH:-0}" != "1" ]; then
   unset LD_LIBRARY_PATH LD_LIBRARY_PATH_ORIG || true
 fi
 
-[ -f "$REPO_ROOT/.chronion-tools/env.sh" ] && . "$REPO_ROOT/.chronion-tools/env.sh"
 GN="${CHRONION_GN:-$(command -v gn || true)}"
 [ -n "$GN" ] || die "gn not found; run scripts/setup_env.sh"
 CLANG_BASE="${CHRONION_CLANG_BASE:-}"
@@ -53,10 +69,17 @@ command -v ninja >/dev/null 2>&1 || die "ninja not found"
 ARGS_FILE="$REPO_ROOT/args/v8.gn"
 [ -f "$ARGS_FILE" ] || die "missing $ARGS_FILE"
 
+CLANG_BIN="$CLANG_BASE/bin/clang"
+[ -x "$CLANG_BIN" ] || CLANG_BIN="$CLANG_BASE/bin/clang.exe"
 GN_ARGS="$(cat "$ARGS_FILE")
 clang_base_path = \"$CLANG_BASE\"
-clang_version = \"$("$CLANG_BASE/bin/clang" -dumpversion)\"
+clang_version = \"$("$CLANG_BIN" -dumpversion)\"
 "
+# Non-Linux hosts point metagen at the pip libclang instead of a bundled one.
+if [ -s "$REPO_ROOT/.chronion-tools/metagen.gn" ]; then
+  GN_ARGS="$GN_ARGS
+$(cat "$REPO_ROOT/.chronion-tools/metagen.gn")"
+fi
 
 log "generating $OUT"
 mkdir -p "$OUT"
@@ -87,7 +110,7 @@ SNAPSHOT="$(find "$OUT" -name 'snapshot_blob.bin' -print -quit || true)"
 [ -n "$SNAPSHOT" ] || die "snapshot_blob.bin not produced"
 cp "$SNAPSHOT" "$DEST/lib/snapshot_blob.bin"
 
-cp -a "$REPO_ROOT/v8/include/." "$DEST/include/"
+cp -R "$REPO_ROOT/v8/include/." "$DEST/include/"
 V8CONFIG="$(find "$OUT" -name v8config.h -print -quit || true)"
 [ -n "$V8CONFIG" ] && cp "$V8CONFIG" "$DEST/include/v8config.h"
 
@@ -95,7 +118,7 @@ cat > "$DEST/manifest.txt" <<MANIFEST
 layer=v8
 source=chronion-dev/v8
 targets=v8 v8_libbase v8_libplatform v8_snapshot
-gn_args_sha256=$(printf '%s' "$GN_ARGS" | sha256sum | cut -d' ' -f1)
+gn_args_sha256=$(printf '%s' "$GN_ARGS" | { sha256sum 2>/dev/null || shasum -a 256; } | cut -d' ' -f1)
 ninja_jobs=$JOBS
 built_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 MANIFEST

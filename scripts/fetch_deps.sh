@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-3-Clause
 #
-# Fetch the handful of external dependencies V8's BUILD.gn references.
+# Fetch the external dependencies V8's BUILD.gn references. Not a Chromium
+# checkout: four small upstream repositories plus one clang binding package.
 #
-# Deliberately NOT a Chromium checkout: this script clones four small upstream
-# repositories and downloads one clang binding tarball. Nothing else.
+#   third_party/fp16/src            Maratyszcza/FP16   (pinned from the tree DEPS)
+#   third_party/highway/src         google/highway     (pinned from the tree DEPS)
+#   third_party/abseil-cpp/absl     abseil-cpp LTS
+#   third_party/llvm-libc/src       shim only, see shims/
+#   third_party/llvm-libclang       libclang for metagen
+#                                   Linux: Chromium GCS tarball (sha256 pinned)
+#                                   macOS/Windows: pip `libclang`, passed to GN via
+#                                   v8_metagen_libclang_{so,bindings_dir}
 #
-#   third_party/fp16/src          Maratyszcza/FP16      (pinned, from the tree DEPS)
-#   third_party/highway/src       google/highway        (pinned, from the tree DEPS)
-#   third_party/abseil-cpp/absl   abseil-cpp LTS        (for //third_party/abseil-cpp:absl)
-#   third_party/llvm-libc/src     shim only, see shims/ (18 shared::* double symbols)
-#   third_party/llvm-libclang     libclang for metagen  (GCS tarball, sha256 pinned)
-#
-# zlib and inspector_protocol ship inside this repository already.
+# zlib, simdutf and inspector_protocol ship inside this repository.
 
 set -euo pipefail
 
@@ -29,6 +30,8 @@ done
 log()  { printf '\n==> %s\n' "$*"; }
 info() { printf '    %s\n' "$*"; }
 die()  { printf 'error: %s\n' "$*" >&2; exit 1; }
+
+HOST_OS="${CHRONION_HOST_OS:-$(uname -s | tr '[:upper:]' '[:lower:]' | sed 's/^mingw.*/windows/;s/^msys.*/windows/;s/^cygwin.*/windows/;s/^darwin.*/mac/;s/^linux.*/linux/')}"
 
 FP16_REV="782eea126dc5c755827be751a099eb01826175cf"
 FP16_URL="https://chromium.googlesource.com/external/github.com/Maratyszcza/FP16.git"
@@ -66,23 +69,42 @@ log "abseil-cpp"
 clone_at "$ABSEIL_URL" "$ABSEIL_REV" "$REPO_ROOT/third_party/abseil-cpp/absl"
 
 log "llvm-libc shared math shim"
-SHIM_DIR="$REPO_ROOT/third_party/llvm-libc/src/shared"
-mkdir -p "$SHIM_DIR"
-install -m 0644 "$REPO_ROOT/shims/llvm_libc_shared_math.h" "$SHIM_DIR/math.h"
+mkdir -p "$REPO_ROOT/third_party/llvm-libc/src/shared"
+install -m 0644 "$REPO_ROOT/shims/llvm_libc_shared_math.h" \
+  "$REPO_ROOT/third_party/llvm-libc/src/shared/math.h"
 info "installed third_party/llvm-libc/src/shared/math.h"
 
-log "llvm-libclang (for tools/metagen)"
-if [ -f "$REPO_ROOT/third_party/llvm-libclang/lib/libclang.so" ] && [ "$FORCE" = 0 ]; then
-  info "present  third_party/llvm-libclang"
+METAGEN_ARGS="$REPO_ROOT/.chronion-tools/metagen.gn"
+mkdir -p "$(dirname "$METAGEN_ARGS")"
+: > "$METAGEN_ARGS"
+
+if [ "$HOST_OS" = "linux" ]; then
+  log "llvm-libclang (Chromium GCS tarball)"
+  if [ -f "$REPO_ROOT/third_party/llvm-libclang/lib/libclang.so" ] && [ "$FORCE" = 0 ]; then
+    info "present  third_party/llvm-libclang"
+  else
+    tmp="$(mktemp -d)"
+    curl -fsSL "$LIBCLANG_URL" -o "$tmp/libclang.tar.xz"
+    echo "$LIBCLANG_SHA  $tmp/libclang.tar.xz" | sha256sum -c - >/dev/null \
+      || die "llvm-libclang checksum mismatch"
+    mkdir -p "$REPO_ROOT/third_party/llvm-libclang"
+    tar -xJf "$tmp/libclang.tar.xz" -C "$REPO_ROOT/third_party/llvm-libclang" --strip-components=1
+    rm -rf "$tmp"
+    info "extracted third_party/llvm-libclang"
+  fi
 else
-  tmp="$(mktemp -d)"
-  curl -fsSL "$LIBCLANG_URL" -o "$tmp/libclang.tar.xz"
-  echo "$LIBCLANG_SHA  $tmp/libclang.tar.xz" | sha256sum -c - >/dev/null \
-    || die "llvm-libclang checksum mismatch"
-  mkdir -p "$REPO_ROOT/third_party/llvm-libclang"
-  tar -xJf "$tmp/libclang.tar.xz" -C "$REPO_ROOT/third_party/llvm-libclang" --strip-components=1
-  rm -rf "$tmp"
-  info "extracted third_party/llvm-libclang"
+  log "llvm-libclang (pip libclang, $HOST_OS)"
+  python3 -m pip install --quiet --disable-pip-version-check libclang
+  libclang_paths="$(python3 "$REPO_ROOT/scripts/find_libclang.py")"
+  LIBCLANG_SO="$(printf '%s' "$libclang_paths" | cut -f1)"
+  LIBCLANG_BINDINGS="$(printf '%s' "$libclang_paths" | cut -f2)"
+  [ -n "$LIBCLANG_SO" ] || die "pip libclang did not provide a native library"
+  info "libclang: $LIBCLANG_SO"
+  {
+    printf '# Written by scripts/fetch_deps.sh for %s.\n' "$HOST_OS"
+    printf 'v8_metagen_libclang_so = "%s"\n' "$LIBCLANG_SO"
+    printf 'v8_metagen_libclang_bindings_dir = "%s"\n' "$LIBCLANG_BINDINGS"
+  } > "$METAGEN_ARGS"
 fi
 
 log "dependencies ready"

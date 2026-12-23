@@ -1,0 +1,22 @@
+# Generated file. Do not edit.
+#
+# Restored by scripts/patch_gn_stubs.sh: the archive ships neither the gclient
+# checkout metadata nor this generated file, and //build/config/BUILDCONFIG.gn
+# imports it unconditionally. These are the values a plain Linux checkout with
+# no optional checkouts would have.
+build_with_chromium = true
+checkout_android = false
+checkout_clang_coverage_tools = false
+checkout_copybara = false
+checkout_fuchsia = false
+checkout_glic_e2e_tests = false
+checkout_ios_webkit = false
+checkout_mutter = false
+checkout_openxr = false
+checkout_src_internal = false
+checkout_src_internal_infra = false
+checkout_clusterfuzz_data = false
+android_ndk_version = "2@30.0.16248370"
+cros_boards = ""
+cros_boards_with_qemu_images = ""
+generate_location_tags = false

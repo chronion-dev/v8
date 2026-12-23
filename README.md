@@ -15,31 +15,49 @@ static archives plus a snapshot blob.
 
 | Path | Origin | Notes |
 | --- | --- | --- |
-| `v8/` | Chromium `v8/` @ V8 `13c7e3135187c1b0c7344e42529fbc27ba0e47f1` | distilled, 77 MB |
+| `v8/` | Chromium `v8/` @ V8 `13c7e3135187c1b0c7344e42529fbc27ba0e47f1` | distilled, 80 MB |
 | `build/`, `build_overrides/` | Chromium | GN configuration only, no code |
 | `third_party/simdutf`, `third_party/zlib`, `third_party/inspector_protocol` | Chromium | vendored, complete |
 | `third_party/{fp16,highway,abseil-cpp,llvm-libc,llvm-libclang}/BUILD.gn` | Chromium | build files only; sources come from `scripts/fetch_deps.sh` |
 | `args/v8.gn` | Chronion | the audited build args |
 | `shims/llvm_libc_shared_math.h` | Chronion | 18 `LIBC_NAMESPACE::shared::*` libm forwarders |
 | `cmake/`, `pkgconfig/` | Chronion | consume the layer without GN |
-| `scripts/` | Chronion | setup, deps, patches, build, archive packing |
+| `scripts/` | Chronion | setup, deps, patches, build, archive packing (Linux/macOS/Windows) |
 
-### What was dropped from `v8/`
+### Supported targets
 
-Documented so the distillation stays reproducible:
+| OS | x64 | arm64 | Notes |
+| --- | --- | --- | --- |
+| Linux | build target, required CI job | build target | primary |
+| macOS | build target | build target (`macos-latest`) | CI job is advisory until first green |
+| Windows | build target (`windows-latest`) | source only | CI job is advisory until first green |
+| Android | source supported | source supported | needs an NDK toolchain from the consumer |
 
-* every non-x64 architecture directory: `arm`, `arm64`, `ia32`, `mips64`,
-  `riscv`, `s390`, `ppc`, `loong64` under `src/*` (the audit proves the layer
-  contains exactly one architecture family, x64; `src/codegen/shared-ia32-x64`
-  stays because x64 uses it);
-* `docs/`, `infra/`, `bazel/`, `samples/`, `custom_deps/`, `agents/`, `test/`
-  (including `test/torque/test-torque.tq`, whose only purpose was to satisfy
-  `run_torque` and then leak 862 KB of test code into the archive — see
-  `scripts/apply_patches.sh`);
-* non-Linux platform code: `src/base/platform/platform-{win32,macos,darwin,freebsd,openbsd,solaris,fuchsia,aix,zos,starboard}*`,
-  `src/base/debug/stack_trace_{win32,macos,fuchsia,android}*`,
-  `src/trap-handler/handler-{inside,outside}-win*`,
-  `src/snapshot/embedded/embedded-file-writer-{aix,mac,win,zos}*`;
+The tree keeps both x64 and arm64 back ends (`src/*/arm64/`, `src/codegen/shared-ia32-x64`,
+`src/base/cpu/cpu-arm.cc`, the arm numeric helpers) and the platform layer for
+Linux/POSIX, Windows, macOS and Android:
+
+* `src/base/platform/platform-{linux,posix,posix-time,win32,darwin}.cc`
+* `src/base/debug/stack_trace_{posix,win32,macos,android}.cc`
+* `src/trap-handler/handler-{inside,outside}-{posix,win}.cc`, `handler-outside-simulator.cc`
+* `src/diagnostics/etw-*-win.{cc,h}`
+* `src/snapshot/embedded/embedded-file-writer{,-interface}.{cc,h}`
+
+### Explicitly dropped targets
+
+Legacy or unavailable operating systems: **AIX, z/OS, Solaris, FreeBSD,
+OpenBSD, Fuchsia**. Legacy or unavailable architectures: **MIPS/MIPS64, RISC-V,
+PPC/PPC64, S390/S390x, Loong64**, plus standalone 32-bit **ia32** (only
+`src/codegen/shared-ia32-x64` survives, because x64 uses it). Their platform
+files, `stack_trace_*`, trap handlers and embedded-file writers are gone, so a
+build for any of those targets needs the upstream sources restored.
+
+### What else was dropped from `v8/`
+
+* `docs/`, `infra/`, `bazel/`, `samples/`, `benchmarks/`, `custom_deps/`,
+  `agents/`, `test/` — including `test/torque/test-torque.tq`, whose only job was
+  to satisfy `run_torque` and then leak 862 KB of test code into the archive
+  (`scripts/apply_patches.sh` deletes the `torque_files` entry);
 * `v8/.git`, so no upstream history is dragged along.
 
 Kept on purpose: `include/`, `src/`, `gni/`, `BUILD.gn`, every `*.gni`, and all
@@ -50,7 +68,8 @@ of `tools/` — `v8/BUILD.gn` runs `tools/metagen`, `tools/snapshot`,
 ## Build
 
 Compilation happens in GitHub Actions only; nothing here compiles on a laptop
-unless you ask it to.
+unless you ask it to. The scripts are portable across Linux, macOS and Windows
+(Git Bash); `setup_env.sh` picks the matching gn CIPD package and clang base.
 
 ```bash
 ./scripts/setup_env.sh      # gn v2614 (git_revision:ed7fee04...), clang, ninja
@@ -59,10 +78,23 @@ unless you ask it to.
 ./scripts/build_v8.sh       # gn gen + ninja v8 v8_libbase v8_libplatform v8_snapshot
 ```
 
-`setup_env.sh` writes `.chronion-tools/env.sh` with `CHRONION_GN` and
-`CHRONION_CLANG_BASE`. `build_v8.sh` sources it, clears `LD_LIBRARY_PATH` (a
-stale value makes V8's `metagen` segfault inside `dlopen(libclang)`), and packs
-the result into `dist/`:
+`setup_env.sh` writes `.chronion-tools/env.sh` with `CHRONION_HOST_OS`,
+`CHRONION_GN` and `CHRONION_CLANG_BASE`. `build_v8.sh` sources it and packs the
+result into `dist/`.
+
+Platform-scoped behaviour:
+
+* **Linux only** — `LD_LIBRARY_PATH`/`LD_LIBRARY_PATH_ORIG` are cleared (a stale
+  value makes V8's `metagen` segfault inside `dlopen(libclang)`), and libclang
+  comes from the sha256-pinned Chromium GCS tarball.
+* **macOS / Windows** — libclang comes from `pip install libclang`, and
+  `fetch_deps.sh` writes `.chronion-tools/metagen.gn` with
+  `v8_metagen_libclang_so` / `v8_metagen_libclang_bindings_dir` so GN uses it
+  instead of a bundled package.
+* **All platforms** — `shims/llvm_libc_shared_math.h` is installed at
+  `third_party/llvm-libc/src/shared/math.h`. This is not a Linux hack: V8's
+  `src/base/ieee754.cc` includes that header unconditionally on every OS, and
+  the pruned archive ships no llvm-libc sources.
 
 ```
 dist/lib/libv8_objects.a      fat archive, tooling/test members removed
@@ -111,10 +143,17 @@ The snapshot blob is available as `ChronionV8_SNAPSHOT_BLOB`; pass it to
 
 | Item | State |
 | --- | --- |
-| Tree distilled and committed | done |
-| `gn gen` against system clang | first CI run pending |
-| Layer build (`v8` + libbase + libplatform + snapshot) | first CI run pending |
-| Archive packing and leak assertions | implemented, exercised by CI |
+| Tree distilled (x64 + arm64, Linux/macOS/Windows/Android) | done |
+| `gn gen` against system clang | failed on a gitignored `build/config/gclient_args.gni`, now force-added |
+| Layer build (`v8` + libbase + libplatform + snapshot) | not yet attempted |
+| macOS / Windows jobs | advisory (`continue-on-error`) until first green |
+| Archive packing and leak assertions | implemented, unit-exercised locally, asserted in CI |
+
+Run 1 (`workflow_dispatch`, `gen_only=true`) stopped at
+`ERROR at //build/config/dcheck_always_on.gni: Unable to load
+build/config/gclient_args.gni`. Chromium's `build/.gitignore` excludes that
+generated file, so a plain `git add -A` silently skipped it; it is now
+force-added because `//build/config/BUILDCONFIG.gn` imports it unconditionally.
 
 The audited reference build (Chromium tree, Chromium clang) is green: 1528
 objects, 175 MB of object code, 197 265 symbols, ~1 h 10 m on 4 cores. This
