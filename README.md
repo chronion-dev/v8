@@ -22,7 +22,7 @@ static archives plus a snapshot blob.
 | `args/v8.gn` | Chronion | the audited build args |
 | `shims/llvm_libc_shared_math.h` | Chronion | 18 `LIBC_NAMESPACE::shared::*` libm forwarders |
 | `cmake/`, `pkgconfig/` | Chronion | consume the layer without GN |
-| `scripts/` | Chronion | setup, deps, patches, build, archive packing (Linux/macOS/Windows) |
+| `scripts/` | Chronion | setup, deps, patches (`apply_patches.sh`, `patch_v8_build_gn.py`), build, archive packing (Linux/macOS/Windows) |
 
 ### Supported targets
 
@@ -144,16 +144,45 @@ The snapshot blob is available as `ChronionV8_SNAPSHOT_BLOB`; pass it to
 | Item | State |
 | --- | --- |
 | Tree distilled (x64 + arm64, Linux/macOS/Windows/Android) | done |
-| `gn gen` against system clang | failed on a gitignored `build/config/gclient_args.gni`, now force-added |
+| `gn gen` (gn 2614, same revision as CI) | **green**: 665 targets from 119 build files |
 | Layer build (`v8` + libbase + libplatform + snapshot) | not yet attempted |
-| macOS / Windows jobs | advisory (`continue-on-error`) until first green |
+| macOS / Windows jobs | advisory (`continue-on-error`); Windows still fails in `fetch_deps` |
 | Archive packing and leak assertions | implemented, unit-exercised locally, asserted in CI |
 
-Run 1 (`workflow_dispatch`, `gen_only=true`) stopped at
-`ERROR at //build/config/dcheck_always_on.gni: Unable to load
-build/config/gclient_args.gni`. Chromium's `build/.gitignore` excludes that
-generated file, so a plain `git add -A` silently skipped it; it is now
-force-added because `//build/config/BUILDCONFIG.gn` imports it unconditionally.
+Three `workflow_dispatch` runs mapped the path to a working `gn gen`:
+
+| Run | Blocker | Fix |
+| --- | --- | --- |
+| 1 | `build/config/gclient_args.gni` missing (excluded by Chromium's `build/.gitignore`, so `git add -A` skipped it) | force-added |
+| 2 | `//third_party/icu/config.gni` missing, imported unconditionally by `//v8/BUILD.gn` | extracted from the archive |
+| 3 | `build_with_node` undefined in `//v8/BUILD.gn` | declared in `build_overrides/build.gni` |
+
+`gn gen` then reproduced locally with the same gn revision CI uses, which
+turned a four-minute feedback loop into seconds. Everything it found is now in
+the tree or in `scripts/apply_patches.sh`:
+
+* **Standalone build mode.** `build_with_chromium` is `false`. With it `true`,
+  `//v8/BUILD.gn` takes the Chromium branches and wants `//base`, Chromium's
+  ICU, `partition_alloc`, and `//testing/test.gni` (through
+  `//v8/third_party/fast_float`), none of which exist here.
+* **No test tree.** `scripts/patch_v8_build_gn.py` drops deps on `test/` and
+  `//testing/` from every `BUILD.gn` it finds, because gn resolves dep labels
+  even for targets that are never built. It also trims `//v8:gn_all` and widens
+  `v8_snapshot`'s visibility so the root group can depend on it.
+* **Forwarding targets.** Chromium keeps `fast_float`, `dragonbox`, `fadec` and
+  `disarm` at `//third_party/*`; this tree only has V8's copies under
+  `//v8/third_party/*`, so `third_party/<name>/BUILD.gn` re-exports them.
+* **Args that do not exist here** were pruned rather than left inert:
+  `enable_pdf`, `enable_printing`, `use_dawn`, `skia_use_dawn`,
+  `enable_perfetto_re2`, `use_thin_archive`, `v8_enable_etw_stack_walker`,
+  `v8_enable_inspector` and `blink_symbol_level`. `build_v8.sh` runs
+  `gn gen --fail-on-unused-args`, so a stale arg is a hard error, not a warning.
+* **No glib, no ICU data, no partition_alloc.** `use_glib = false` removes the
+  `pkg-config glib-2.0` probe, `icu_use_data_file = false` removes the
+  `//third_party/icu:copy_icudata` dep, `v8_enable_partition_alloc = false`
+  removes `//third_party/partition_alloc`.
+* **Temporal is off.** `v8_enable_temporal_support` needs
+  `third_party/rust/temporal_capi`, and Rust is off.
 
 The audited reference build (Chromium tree, Chromium clang) is green: 1528
 objects, 175 MB of object code, 197 265 symbols, ~1 h 10 m on 4 cores. This

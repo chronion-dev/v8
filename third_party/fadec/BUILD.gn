@@ -1,0 +1,6 @@
+# Chromium keeps fadec at //third_party/fadec; this tree only ships V8's copy at
+# //v8/third_party/fadec, so forward the target.
+
+group("fadec") {
+  public_deps = [ "//v8/third_party/fadec:fadec" ]
+}

@@ -1,0 +1,6 @@
+# Chromium keeps fast_float at //third_party/fast_float; this tree only ships
+# V8's copy at //v8/third_party/fast_float, so forward the target.
+
+group("fast_float") {
+  public_deps = [ "//v8/third_party/fast_float:fast_float" ]
+}

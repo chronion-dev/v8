@@ -8,7 +8,6 @@ is_debug = false
 dcheck_always_on = false
 symbol_level = 0
 v8_symbol_level = 0
-blink_symbol_level = 0
 is_component_build = false
 use_thin_lto = false
 use_sysroot = false
@@ -23,26 +22,28 @@ use_custom_libcxx_for_host = false
 # No Chromium sandbox, matching the audited build.
 v8_enable_sandbox = false
 enable_rust = false
-enable_pdf = false
-enable_printing = false
-use_dawn = false
-skia_use_dawn = false
 use_llvm_libatomic = false
-enable_perfetto_re2 = false
 
 # V8 surface.
 v8_monolithic = false
 v8_use_external_startup_data = true
 v8_enable_webassembly = true
 v8_enable_maglev = true
-v8_enable_temporal_support = true
-v8_enable_inspector = true
+# Temporal needs third_party/rust/temporal_capi and Rust is off.
+v8_enable_temporal_support = false
 v8_enable_i18n_support = false
 v8_use_perfetto = false
 v8_enable_gdbjit = false
 v8_enable_test_features = false
-v8_enable_etw_stack_walker = false
 
 # Fat archives: consumers get linkable .a files straight from the artifact,
 # never `!<thin>` placeholders that point at out/ paths.
-use_thin_archive = false
+
+# No ICU data file is shipped (i18n is off), so nothing may depend on it.
+icu_use_data_file = false
+
+# No Chromium partition_alloc in this tree.
+v8_enable_partition_alloc = false
+
+# V8 needs no glib/gobject; this also drops the pkg-config(glib-2.0) probe.
+use_glib = false

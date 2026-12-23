@@ -15,23 +15,32 @@ log()  { printf '\n==> %s\n' "$*"; }
 info() { printf '    %s\n' "$*"; }
 die()  { printf 'error: %s\n' "$*" >&2; exit 1; }
 
-log "dropping the torque test translation unit"
-if grep -q '"test/torque/test-torque.tq"' v8/BUILD.gn; then
-  # The audit (docs/v8-binary-audit.md, M5Devs/Chronion) shows this file only
-  # exists to satisfy run_torque and then leaks 862 KB of test code into
-  # libv8_objects.a. The tree ships no v8/test/ at all.
-  python3 - "$REPO_ROOT/v8/BUILD.gn" <<'PY'
+log "dropping libc++ module maps from //build/config/BUILDCONFIG.gn"
+python3 - "$REPO_ROOT/build/config/BUILDCONFIG.gn" <<'PY'
 import sys
+
 path = sys.argv[1]
-lines = open(path).read().splitlines(True)
-out = [l for l in lines if '"test/torque/test-torque.tq"' not in l]
-assert len(out) == len(lines) - 1, "expected exactly one test-torque.tq entry"
-open(path, "w").writelines(out)
+text = open(path).read()
+old = """      if (!defined(use_libcxx_modules)) {
+        use_libcxx_modules = is_clang
+      }"""
+new = """      if (!defined(use_libcxx_modules)) {
+        # Chronion: this tree links the system libstdc++, so libc++'s module
+        # map is never used and //buildtools/third_party/libc++ is absent.
+        use_libcxx_modules = false
+      }"""
+if old in text:
+    open(path, "w").write(text.replace(old, new))
+    print("    use_libcxx_modules forced off")
+else:
+    print("    already off")
 PY
-  info "removed test/torque/test-torque.tq from torque_files"
-else
-  info "already removed"
-fi
+
+log "adapting BUILD.gn files (no test/ tree, no fuzzers, no gtest)"
+for gn_file in $(find v8 third_party -name BUILD.gn | sort); do
+  printf '    %s\n' "$gn_file"
+  python3 "$REPO_ROOT/scripts/patch_v8_build_gn.py" "$REPO_ROOT/$gn_file" | sed 's/^    /      /'
+done
 rm -rf v8/test
 
 log "installing the llvm-libc shared math shim"

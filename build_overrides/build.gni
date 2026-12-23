@@ -107,3 +107,8 @@ vpython_spec_files = [
   "//vpython.toml",
   "//vpython.toml.uv.lock",
 ]
+
+# //v8/BUILD.gn tests build_with_node without importing v8/build_overrides/build.gni,
+# so the root override has to declare it too. Nothing in this repository embeds
+# V8 into Node.js.
+build_with_node = false

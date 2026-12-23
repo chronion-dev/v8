@@ -606,7 +606,9 @@ foreach(_target_type,
       }
 
       if (!defined(use_libcxx_modules)) {
-        use_libcxx_modules = is_clang
+        # Chronion: this tree links the system libstdc++, so libc++'s module
+        # map is never used and //buildtools/third_party/libc++ is absent.
+        use_libcxx_modules = false
       }
 
       if (filter_include(
@@ -747,7 +749,9 @@ foreach(_target_type,
       }
 
       if (!defined(use_libcxx_modules)) {
-        use_libcxx_modules = is_clang
+        # Chronion: this tree links the system libstdc++, so libc++'s module
+        # map is never used and //buildtools/third_party/libc++ is absent.
+        use_libcxx_modules = false
       }
 
       if (filter_include(

@@ -1,0 +1,6 @@
+# Chromium keeps disarm at //third_party/disarm; this tree only ships V8's copy at
+# //v8/third_party/disarm, so forward the target.
+
+group("disarm") {
+  public_deps = [ "//v8/third_party/disarm:disarm" ]
+}
