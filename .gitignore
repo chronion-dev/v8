@@ -14,3 +14,6 @@ __pycache__/
 # Editors
 .vscode/
 .idea/
+
+# Marker written by scripts/fetch_deps.sh
+third_party/abseil-cpp/absl/.chronion-deps-rev

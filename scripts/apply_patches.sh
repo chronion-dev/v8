@@ -15,6 +15,26 @@ log()  { printf '\n==> %s\n' "$*"; }
 info() { printf '    %s\n' "$*"; }
 die()  { printf 'error: %s\n' "$*" >&2; exit 1; }
 
+log "making //build/find_depot_tools.py tolerate a missing depot_tools"
+python3 - "$REPO_ROOT/build/find_depot_tools.py" <<'PY'
+import sys
+
+path = sys.argv[1]
+text = open(path).read()
+old = "import breakpad  # noqa: E402, F401\n"
+new = ("try:\n"
+       "  import breakpad  # noqa: E402, F401\n"
+       "except ImportError:\n"
+       "  # Chronion: depot_tools is not part of this tree, and only Windows\n"
+       "  # toolchain lookups import this module.\n"
+       "  breakpad = None\n")
+if old in text:
+    open(path, "w").write(text.replace(old, new))
+    print("    import guarded")
+else:
+    print("    already guarded")
+PY
+
 log "dropping libc++ module maps from //build/config/BUILDCONFIG.gn"
 python3 - "$REPO_ROOT/build/config/BUILDCONFIG.gn" <<'PY'
 import sys

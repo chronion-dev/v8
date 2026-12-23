@@ -57,6 +57,32 @@ clone_at() {
   info "fetched  $dest @ ${rev:0:12}"
 }
 
+# abseil-cpp is the one dependency whose checkout destination already contains
+# tracked files: the archive ships Chromium's per-directory BUILD.gn files under
+# third_party/abseil-cpp/absl/**, and upstream abseil has none. Cloning over the
+# directory would delete them, so the sources are merged in instead.
+merge_clone_at() {
+  local url="$1" rev="$2" dest="$3"
+  local marker="$dest/.chronion-deps-rev"
+  if [ -f "$marker" ] && [ "$(cat "$marker")" = "$rev" ] && [ "$FORCE" = 0 ]; then
+    info "present  $dest"
+    return
+  fi
+  local tmp="${dest}.incoming"
+  rm -rf "$tmp"
+  mkdir -p "$tmp"
+  git -C "$tmp" init -q
+  git -C "$tmp" remote add origin "$url"
+  git -C "$tmp" fetch -q --depth 1 origin "$rev"
+  git -C "$tmp" checkout -q FETCH_HEAD
+  rm -rf "$tmp/.git"
+  mkdir -p "$dest"
+  cp -R "$tmp/." "$dest/"
+  rm -rf "$tmp"
+  printf '%s\n' "$rev" > "$marker"
+  info "merged   $dest @ ${rev:0:12}"
+}
+
 command -v git >/dev/null 2>&1 || die "git is required"
 
 log "fp16"
@@ -66,7 +92,7 @@ log "highway"
 clone_at "$HIGHWAY_URL" "$HIGHWAY_REV" "$REPO_ROOT/third_party/highway/src"
 
 log "abseil-cpp"
-clone_at "$ABSEIL_URL" "$ABSEIL_REV" "$REPO_ROOT/third_party/abseil-cpp/absl"
+merge_clone_at "$ABSEIL_URL" "$ABSEIL_REV" "$REPO_ROOT/third_party/abseil-cpp/absl"
 
 log "llvm-libc shared math shim"
 mkdir -p "$REPO_ROOT/third_party/llvm-libc/src/shared"
