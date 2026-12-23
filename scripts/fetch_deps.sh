@@ -77,7 +77,9 @@ merge_clone_at() {
   git -C "$tmp" checkout -q FETCH_HEAD
   rm -rf "$tmp/.git"
   mkdir -p "$dest"
-  cp -R "$tmp/." "$dest/"
+  # The upstream repo root contains absl/, and $dest *is* that directory
+  # (third_party/abseil-cpp/absl), so the contents go in directly.
+  cp -R "$tmp/absl/." "$dest/"
   rm -rf "$tmp"
   printf '%s\n' "$rev" > "$marker"
   info "merged   $dest @ ${rev:0:12}"
