@@ -4,7 +4,11 @@
 # checkout metadata nor this generated file, and //build/config/BUILDCONFIG.gn
 # imports it unconditionally. These are the values a plain Linux checkout with
 # no optional checkouts would have.
-build_with_chromium = true
+# build_with_chromium is false on purpose: true makes //v8/BUILD.gn pull in
+# //base, Chromium's ICU, partition_alloc and //testing/test.gni (via
+# //v8/third_party/fast_float), none of which exist in this tree. Standalone V8
+# builds use exactly this configuration.
+build_with_chromium = false
 checkout_android = false
 checkout_clang_coverage_tools = false
 checkout_copybara = false
