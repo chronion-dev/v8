@@ -46,7 +46,9 @@ jobs:
             os: macos-latest
             required: false
           - target: windows-x64
-            os: windows-latest
+            # windows-latest now ships Visual Studio "18", whose layout
+            # build/toolchain/win/setup_toolchain.py does not understand yet.
+            os: windows-2022
             required: false
     # Windows: use the Visual Studio already on the runner instead of
     # depot_tools' packaged toolchain, which needs gclient. Ignored elsewhere.
