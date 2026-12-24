@@ -72,8 +72,8 @@ clone_at() {
   mkdir -p "$dest"
   git -C "$dest" init -q
   git -C "$dest" remote add origin "$url"
-  git -C "$dest" fetch -q --depth 1 origin "$rev"
-  git -C "$dest" checkout -q FETCH_HEAD
+  git -C "$dest" fetch -q --depth 1 origin "$rev" </dev/null
+  git -C "$dest" checkout -q FETCH_HEAD </dev/null
   info "fetched  $dest @ ${rev:0:12}"
 }
 
@@ -118,6 +118,20 @@ clone_at "$DISARM_URL" "$DISARM_REV" "$REPO_ROOT/third_party/disarm/src"
 
 log "fadec"
 clone_at "$FADEC_URL" "$FADEC_REV" "$REPO_ROOT/third_party/fadec/src"
+
+# The GN targets that wrap these live under v8/third_party/<dep> and name
+# src/include/... relative to themselves, so each dependency also needs a copy
+# there; the root copies above serve the "third_party/<dep>/src/..." includes.
+log "v8/third_party sources"
+while read -r name url rev; do
+  clone_at "$url" "$rev" "$REPO_ROOT/v8/third_party/$name/src"
+done <<LIST
+dragonbox $DRAGONBOX_URL $DRAGONBOX_REV
+fast_float $FAST_FLOAT_URL $FAST_FLOAT_REV
+fp16 $FP16_URL $FP16_REV
+disarm $DISARM_URL $DISARM_REV
+fadec $FADEC_URL $FADEC_REV
+LIST
 
 log "fp16"
 clone_at "$FP16_URL" "$FP16_REV" "$REPO_ROOT/third_party/fp16/src"
