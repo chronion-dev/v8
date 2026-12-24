@@ -229,6 +229,29 @@ else:
     print("    SDK_VERSION %s -> %s" % (match.group(1), newest))
 PY
 
+# v8-template.h forward-declares v8::CFunction but uses
+# std::span<const CFunction> as a defaulted parameter. MSVC's std::span
+# instantiates _Span_iterator eagerly and rejects arithmetic on the incomplete
+# type ("arithmetic on a pointer to an incomplete type 'const v8::CFunction'"),
+# so include the header that defines it.
+python3 - "$REPO_ROOT/v8/include/v8-template.h" <<'PY'
+import sys
+
+path = sys.argv[1]
+text = open(path).read()
+include = '#include "v8-fast-api-calls.h"  // NOLINT(build/include_directory)\n'
+if include in text:
+    print("    v8-template.h already includes v8-fast-api-calls.h")
+elif '#include "v8-function-callback.h"' not in text:
+    print("    v8-template.h include list not recognised; nothing to do")
+else:
+    text = text.replace('#include "v8-function-callback.h"  // NOLINT(build/include_directory)\n',
+                        '#include "v8-function-callback.h"  // NOLINT(build/include_directory)\n' + include, 1)
+    text = text.replace("class CFunction;\n", "", 1)
+    open(path, 'w').write(text)
+    print("    v8-template.h: CFunction is now a complete type")
+PY
+
 # /prefetch-inputs only exists in recent lld-link builds; LLVM 20 treats it as
 # an input file ("could not open '/prefetch-inputs'"). It is a link-speed hint,
 # so dropping it costs nothing but a slightly slower link.
