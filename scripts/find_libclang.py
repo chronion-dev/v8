@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-3-Clause
-"""Print "<libclang path>\t<bindings dir>" for the pip-installed libclang.
+"""Print "<libclang path>\t<bindings parent dir>" for the pip-installed libclang.
 
 The wheel layout is not stable across platforms and versions:
 
@@ -44,4 +44,6 @@ if not found:
         if found:
             break
 
-print((sorted(found)[0] if found else "") + "\t" + bindings)
+# metagen appends "clang/cindex.py" to the directory it is given, so hand it the
+# parent of the package, not the package itself.
+print((sorted(found)[0] if found else "") + "\t" + site_packages)
