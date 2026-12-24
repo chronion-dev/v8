@@ -83,13 +83,20 @@ if [ -n "$RESOURCE_DIR" ] && [ -d "$RESOURCE_DIR/include" ]; then
   # resource dir lives under the Xcode toolchain, not under /usr, so a guessed
   # base produced ../../../usr/lib/clang/21/include and ninja stopped.
   CLANG_VERSION="$(basename "$RESOURCE_DIR")"
-  # <base>/lib/clang/<version> is the layout gn recomposes, so the base is three
-  # levels up from the resource dir, not two.
-  CLANG_BASE="$(cd "$RESOURCE_DIR/../../.." && pwd)"
-  # Under Git Bash, pwd yields /c/... which gn cannot use; ask cygpath for the
-  # mixed form (C:/...) when it exists.
-  if command -v cygpath >/dev/null 2>&1; then
-    CLANG_BASE="$(cygpath -m "$CLANG_BASE")"
+  # An explicitly configured base wins when it really holds the resource
+  # headers: the resource dir resolves symlinks and junctions, which on Windows
+  # turns a space-free C:/llvm back into "C:/Program Files/LLVM" and breaks the
+  # unquoted -libpath: gn emits.
+  if [ -z "${CHRONION_CLANG_BASE:-}" ] ||
+     [ ! -d "$CLANG_BASE/lib/clang/$CLANG_VERSION/include" ]; then
+    # <base>/lib/clang/<version> is the layout gn recomposes, so the base is
+    # three levels up from the resource dir, not two.
+    CLANG_BASE="$(cd "$RESOURCE_DIR/../../.." && pwd)"
+    # Under Git Bash, pwd yields /c/... which gn cannot use; ask cygpath for
+    # the mixed form (C:/...) when it exists.
+    if command -v cygpath >/dev/null 2>&1; then
+      CLANG_BASE="$(cygpath -m "$CLANG_BASE")"
+    fi
   fi
 else
   CLANG_VERSION="$("$CLANG_BIN" -dumpversion)"

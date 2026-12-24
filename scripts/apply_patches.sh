@@ -248,8 +248,9 @@ PY
 
 # Apple's libc++ refuses std::bit_floor in a `static const` in-class
 # initializer ("in-class initializer for static data member is not a constant
-# expression"), which stops macos-arm64 at src/objects/hash-table.h. Floor the
-# power of two with a plain constexpr helper instead; same value everywhere.
+# expression"), and a member helper declared later in the class is not visible
+# to that initializer under Apple clang either. Use a file-scope constexpr
+# helper; it yields the same value with every standard library.
 python3 - "$REPO_ROOT/v8/src/objects/hash-table.h" <<'PY'
 import sys
 
@@ -257,26 +258,27 @@ path = sys.argv[1]
 text = open(path).read()
 old_call = """  static const uint32_t kMaxCapacity = std::bit_floor(
       (FixedArray::kMaxLength - kElementsStartIndex) / kEntrySize);"""
-new_call = """  static const uint32_t kMaxCapacity = kMaxCapacityFromLength(
+new_call = """  static const uint32_t kMaxCapacity = HashTableFloorPowerOfTwo(
       (FixedArray::kMaxLength - kElementsStartIndex) / kEntrySize);"""
-helper = """  // Floor power of two. std::bit_floor is not usable in this in-class
-  // initializer with libc++, so compute it directly.
-  static constexpr uint32_t kMaxCapacityFromLength(uint32_t length) {
-    uint32_t capacity = 1;
-    while (capacity <= length / 2) capacity *= 2;
-    return capacity;
-  }
+helper = """// Floor power of two. std::bit_floor cannot be used in the in-class
+// initializer below with libc++, so compute it directly.
+constexpr uint32_t HashTableFloorPowerOfTwo(uint32_t length) {
+  uint32_t capacity = 1;
+  while (capacity <= length / 2) capacity *= 2;
+  return capacity;
+}
+
 """
-if new_call in text:
-    print("    hash-table.h already uses kMaxCapacityFromLength")
-elif old_call not in text:
+anchor = "// HashTable is a subclass of FixedArray that implements a hash table"
+if new_call in text and "constexpr uint32_t HashTableFloorPowerOfTwo" in text:
+    print("    hash-table.h already floors kMaxCapacity without std::bit_floor")
+elif old_call not in text or anchor not in text:
     print("    kMaxCapacity initializer not found; nothing to do")
 else:
     text = text.replace(old_call, new_call, 1)
-    text = text.replace("  // Don't shrink a HashTable below this capacity.",
-                        helper + "\n  // Don't shrink a HashTable below this capacity.", 1)
+    text = text.replace(anchor, helper + anchor, 1)
     open(path, 'w').write(text)
-    print("    hash-table.h: kMaxCapacity computed without std::bit_floor")
+    print("    hash-table.h: kMaxCapacity floored by a file-scope helper")
 PY
 
 # The checkout targets SDK 10.0.28000.0 and sets NTDDI_VERSION=NTDDI_WIN11_BR.
