@@ -81,6 +81,10 @@ jobs:
           # needs a real llvm-ar (it passes -T -D, which Apple's ar rejects).
           # build_v8.sh links whichever llvm-ar it finds into place.
           command -v llvm-ar || brew install llvm
+          # Chromium's macOS config links with -fuse-ld=lld; Xcode's clang has
+          # no lld, and clang finds it on PATH.
+          brew list lld >/dev/null 2>&1 || brew install lld
+          echo "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
           xcode-select -p
           clang++ --version
           "$(brew --prefix)/opt/llvm/bin/llvm-ar" --version || true
