@@ -68,8 +68,19 @@ def is_thin(path):
 
 
 def member_names(path):
-    out = run([AR, "t", path]).stdout
-    return [line.strip() for line in out.splitlines() if line.strip()]
+    # Apple's ar cannot list GNU thin archives, which is what gn writes for
+    # static libraries on macOS; llvm-ar reads both flavours.
+    tools = [AR] + ([] if AR == "llvm-ar" else ["llvm-ar"])
+    last = None
+    for tool in tools:
+        try:
+            out = run([tool, "t", path]).stdout
+        except (OSError, subprocess.CalledProcessError) as exc:
+            last = exc
+            continue
+        return [line.strip() for line in out.splitlines() if line.strip()]
+    raise SystemExit("cannot list %s with %s: %s"
+                     % (path, " or ".join(tools), last))
 
 
 def should_drop(member, seen):
