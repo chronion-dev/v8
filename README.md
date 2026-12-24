@@ -11,6 +11,11 @@ The layer produced here is the one audited in
 `v8`, `v8_libbase`, `v8_libplatform` and `v8_snapshot`, packaged as three fat
 static archives plus a snapshot blob.
 
+> **New to V8 builds?** Start with
+> **[Building Chronion V8, and choosing a profile](docs/BUILD_AND_PROFILES.md)** —
+> it covers whether you should build at all, realistic hardware and disk needs,
+> what each feature costs, and copy-paste `full` and `lite` profiles.
+
 ## What is in the tree
 
 | Path | Origin | Notes |
