@@ -229,4 +229,54 @@ else:
     print("    SDK_VERSION %s -> %s" % (match.group(1), newest))
 PY
 
+# The checkout targets SDK 10.0.28000.0 and sets NTDDI_VERSION=NTDDI_WIN11_BR.
+# An older SDK (windows-2022 ships 10.0.26100.0) has no NTDDI_WIN11_BR, so the
+# macro expands to an undefined identifier and every SDK header guarded by
+# NTDDI_VERSION drops out -- absl/base/internal/sysinfo.cc then dies with
+# "unknown type name 'FILE_INFO_BY_HANDLE_CLASS'" (docs/windows-blocker.md).
+python3 - "$REPO_ROOT/build/config/win/BUILD.gn" <<'PY'
+import os
+import re
+import sys
+
+path = sys.argv[1]
+roots = [r"C:\Program Files (x86)\Windows Kits\10\include",
+         r"C:\Program Files\Windows Kits\10\include"]
+sdks = []
+for root in roots:
+    if os.path.isdir(root):
+        for name in os.listdir(root):
+            header = os.path.join(root, name, 'shared', 'sdkddkver.h')
+            if os.path.isfile(header):
+                sdks.append((name, header))
+if not sdks:
+    print("    no Windows SDK installed here; leaving NTDDI_VERSION alone")
+    raise SystemExit
+
+sdks.sort(key=lambda item: [int(p) for p in item[0].split('.') if p.isdigit()])
+version, header = sdks[-1]
+text = open(header, errors='replace').read()
+values = {}
+for name, value in re.findall(r'#define\s+(NTDDI_WIN[A-Z0-9_]+)\s+(0x[0-9A-Fa-f]+)', text):
+    values[name] = int(value, 16)
+if not values:
+    print("    %s defines no NTDDI_WIN* constants; nothing to do" % version)
+    raise SystemExit
+
+gn = open(path).read()
+match = re.search(r'"NTDDI_VERSION=(NTDDI_[A-Z0-9_]+)"', gn)
+if not match:
+    print("    NTDDI_VERSION define not found; nothing to do")
+    raise SystemExit
+current = match.group(1)
+if current in values:
+    print("    NTDDI_VERSION=%s is defined by SDK %s" % (current, version))
+else:
+    # Newest constant the installed SDK actually knows about.
+    newest = max(values, key=values.get)
+    open(path, 'w').write(gn.replace('"NTDDI_VERSION=%s"' % current,
+                                     '"NTDDI_VERSION=%s"' % newest, 1))
+    print("    NTDDI_VERSION %s -> %s (SDK %s)" % (current, newest, version))
+PY
+
 log "patches applied"

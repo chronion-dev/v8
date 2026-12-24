@@ -19,6 +19,15 @@ on:
         description: "Release tag to publish"
         type: string
         default: "143.0.7499.0"
+      target:
+        description: "Platform to build (push events always build all three)"
+        type: choice
+        options:
+          - all
+          - linux-x64
+          - macos-arm64
+          - windows-x64
+        default: all
 
 permissions:
   contents: write
@@ -32,6 +41,9 @@ jobs:
     name: ${{ matrix.target }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 240
+    # workflow_dispatch may narrow the matrix to one platform; push and pull
+    # request runs leave `target` empty and build every entry.
+    if: ${{ inputs.target == '' || inputs.target == 'all' || inputs.target == matrix.target }}
     # Only the Linux x64 build is required; the other targets are declared
     # supported-but-unverified until their first green run.
     continue-on-error: ${{ matrix.required == false }}
