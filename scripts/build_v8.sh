@@ -93,6 +93,25 @@ GN_ARGS="$(cat "$ARGS_FILE")
 clang_base_path = \"$CLANG_BASE\"
 clang_version = \"$CLANG_VERSION\"
 "
+# Xcode's toolchain has no bin/llvm-ar, so gn's alink action fails with exit 127
+# on the first archive. Fall back to the host's ar when the derived one is gone.
+if [ ! -x "$CLANG_BASE/bin/llvm-ar" ]; then
+  # Prefer an llvm-ar: gn's alink passes -T -D, which Apple's ar does not take.
+  AR_BIN=""
+  for candidate in "$(command -v llvm-ar || true)" \
+                   /opt/homebrew/opt/llvm/bin/llvm-ar \
+                   /usr/local/opt/llvm/bin/llvm-ar \
+                   "$(command -v ar || true)" /usr/bin/ar; do
+    if [ -n "$candidate" ] && [ -x "$candidate" ]; then AR_BIN="$candidate"; break; fi
+  done
+  if [ -n "$AR_BIN" ]; then
+    GN_ARGS="$GN_ARGS
+ar = \"$AR_BIN\"
+"
+    log "no llvm-ar under $CLANG_BASE; archiving with $AR_BIN"
+  fi
+fi
+
 # Non-Linux hosts point metagen at the pip libclang instead of a bundled one.
 if [ -s "$REPO_ROOT/.chronion-tools/metagen.gn" ]; then
   GN_ARGS="$GN_ARGS
