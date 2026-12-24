@@ -56,6 +56,7 @@ if [ -z "$HOST_OS" ]; then
     *) HOST_OS=windows ;;
   esac
 fi
+if [ "$HOST_OS" = "windows" ]; then OBJ_EXT=obj; else OBJ_EXT=o; fi
 if [ "$HOST_OS" = "linux" ] && [ "${CHRONION_KEEP_LD_LIBRARY_PATH:-0}" != "1" ]; then
   unset LD_LIBRARY_PATH LD_LIBRARY_PATH_ORIG || true
 fi
@@ -172,7 +173,7 @@ if [ -z "$OBJ_ARCHIVE" ] || [ ! -f "$OBJ_ARCHIVE" ]; then
   RSP="$OUT/v8_objects.rsp"
   mkdir -p "$OUT/obj"
   ninja -C "$OUT" -t inputs v8 \
-    | grep -E '(^|/)[^/]+\.o$' | grep -v '^\.\./' | sort -u > "$RSP"
+    | grep -E "(^|/)[^/]+\.${OBJ_EXT}\$" | grep -v '^\.\./' | sort -u > "$RSP"
   [ -s "$RSP" ] || die "ninja -t inputs v8 listed no objects"
   AR_TOOL="$(command -v llvm-ar || command -v ar || true)"
   [ -n "$AR_TOOL" ] || die "no ar available to archive v8 objects"
@@ -180,10 +181,21 @@ if [ -z "$OBJ_ARCHIVE" ] || [ ! -f "$OBJ_ARCHIVE" ]; then
   info "archived $(wc -l < "$RSP") objects"
 fi
 
-python3 "$REPO_ROOT/scripts/pack_archives.py" --dest "$DEST/lib" \
-  "$OBJ_ARCHIVE" \
-  "$OUT/obj/v8/libv8_libbase.a" \
-  "$OUT/obj/v8/libv8_libplatform.a"
+if [ "$HOST_OS" = "windows" ]; then
+  # pack_archives.py drives Unix ar and ELF thin archives; a COFF tree needs
+  # neither, so copy the archives straight out.
+  cp "$OBJ_ARCHIVE" "$DEST/lib/libv8_objects.a"
+  for lib in $(find "$OUT" \( -name 'v8_libbase.*' -o -name 'v8_libplatform.*' \) \
+                 | grep -E '\.(lib|a)$' || true); do
+    cp "$lib" "$DEST/lib/$(basename "$lib")"
+  done
+  info "copied $(ls -1 "$DEST/lib" | wc -l) libraries"
+else
+  python3 "$REPO_ROOT/scripts/pack_archives.py" --dest "$DEST/lib" \
+    "$OBJ_ARCHIVE" \
+    "$OUT/obj/v8/libv8_libbase.a" \
+    "$OUT/obj/v8/libv8_libplatform.a"
+fi
 
 SNAPSHOT="$(find "$OUT" -name 'snapshot_blob.bin' -print -quit || true)"
 [ -n "$SNAPSHOT" ] || die "snapshot_blob.bin not produced"

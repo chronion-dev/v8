@@ -144,7 +144,9 @@ jobs:
           obj=$(wc -c < dist/lib/libv8_objects.a)
           echo "libv8_objects.a = $obj bytes"
           test "$obj" -gt 10000000
-          if ar t dist/lib/libv8_objects.a | grep -qE 'torque-(compiler|parser)\.o|implementation-visitor\.o|test-torque|mksnapshot\.o'; then
+          # COFF archives carry .obj members and the runners have no Unix ar.
+          AR_T=$(command -v llvm-ar || command -v ar)
+          if "$AR_T" t dist/lib/libv8_objects.a | grep -qE 'torque-(compiler|parser)\.(o|obj)|implementation-visitor\.(o|obj)|test-torque|mksnapshot\.(o|obj)'; then
             echo "error: build tooling leaked into libv8_objects.a"; exit 1
           fi
           cat dist/manifest.txt
