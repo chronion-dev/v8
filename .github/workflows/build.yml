@@ -88,6 +88,9 @@ jobs:
           # no lld, and clang finds it on PATH.
           brew list lld >/dev/null 2>&1 || brew install lld
           echo "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
+          # inspector_protocol's code generator imports jinja2.
+          python3 -m pip install --quiet --user jinja2 \
+            || python3 -m pip install --quiet --user --break-system-packages jinja2
           xcode-select -p
           clang++ --version
           "$(brew --prefix)/opt/llvm/bin/llvm-ar" --version || true
@@ -98,6 +101,11 @@ jobs:
         run: |
           choco install ninja -y --no-progress || true
           export PATH="/c/Program Files/LLVM/bin:/c/ProgramData/chocolatey/bin:$PATH"
+          # LLVM lives under "C:/Program Files", and gn emits some of its paths
+          # unquoted: lld-link then reads "C:/Program" + "Files/LLVM/...". A
+          # junction gives the toolchain a space-free home.
+          cmd //c 'if not exist C:\llvm mklink /J C:\llvm "C:\Program Files\LLVM"' || true
+          echo "CHRONION_CLANG_BASE=C:/llvm" >> "$GITHUB_ENV"
           clang++ --version
 
       - name: Toolchain (gn v2614, clang)

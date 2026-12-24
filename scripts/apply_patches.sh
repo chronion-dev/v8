@@ -229,6 +229,23 @@ else:
     print("    SDK_VERSION %s -> %s" % (match.group(1), newest))
 PY
 
+# /prefetch-inputs only exists in recent lld-link builds; LLVM 20 treats it as
+# an input file ("could not open '/prefetch-inputs'"). It is a link-speed hint,
+# so dropping it costs nothing but a slightly slower link.
+python3 - "$REPO_ROOT/build/config/win/BUILD.gn" <<'PY'
+import sys
+
+path = sys.argv[1]
+text = open(path).read()
+old = """    # Enable /prefetch-inputs to improve linking performance.
+    ldflags += [ "/prefetch-inputs" ]"""
+if old not in text:
+    print("    /prefetch-inputs already dropped")
+else:
+    open(path, 'w').write(text.replace(old, "", 1))
+    print("    dropped /prefetch-inputs (not understood by LLVM 20 lld-link)")
+PY
+
 # Apple's libc++ refuses std::bit_floor in a `static const` in-class
 # initializer ("in-class initializer for static data member is not a constant
 # expression"), which stops macos-arm64 at src/objects/hash-table.h. Floor the
