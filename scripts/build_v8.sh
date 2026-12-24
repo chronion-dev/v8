@@ -119,10 +119,22 @@ if [ ! -x "$CLANG_BASE/bin/llvm-ar" ]; then
   fi
 fi
 
-# Non-Linux hosts point metagen at the pip libclang instead of a bundled one.
-if [ -s "$REPO_ROOT/.chronion-tools/metagen.gn" ]; then
+# metagen parses V8 through libclang. On Windows that parse hands the MSVC STL
+# to clang-cl without the C++20 standard flag and dies in
+# src/wasm/wasm-objects.h (no std::optional) and src/sandbox/external-pointer.h
+# (a lambda inside a constant expression). Torque emits the same instance types
+# and layouts, so Windows builds with metagen off instead.
+if [ "$HOST_OS" = "windows" ]; then
   GN_ARGS="$GN_ARGS
+v8_use_metagen = false
+"
+  log "windows host: building with v8_use_metagen=false"
+else
+  # Non-Linux hosts point metagen at the pip libclang instead of a bundled one.
+  if [ -s "$REPO_ROOT/.chronion-tools/metagen.gn" ]; then
+    GN_ARGS="$GN_ARGS
 $(cat "$REPO_ROOT/.chronion-tools/metagen.gn")"
+  fi
 fi
 
 log "generating $OUT"

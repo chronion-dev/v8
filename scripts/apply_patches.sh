@@ -229,6 +229,39 @@ else:
     print("    SDK_VERSION %s -> %s" % (match.group(1), newest))
 PY
 
+# Apple's libc++ refuses std::bit_floor in a `static const` in-class
+# initializer ("in-class initializer for static data member is not a constant
+# expression"), which stops macos-arm64 at src/objects/hash-table.h. Floor the
+# power of two with a plain constexpr helper instead; same value everywhere.
+python3 - "$REPO_ROOT/v8/src/objects/hash-table.h" <<'PY'
+import sys
+
+path = sys.argv[1]
+text = open(path).read()
+old_call = """  static const uint32_t kMaxCapacity = std::bit_floor(
+      (FixedArray::kMaxLength - kElementsStartIndex) / kEntrySize);"""
+new_call = """  static const uint32_t kMaxCapacity = kMaxCapacityFromLength(
+      (FixedArray::kMaxLength - kElementsStartIndex) / kEntrySize);"""
+helper = """  // Floor power of two. std::bit_floor is not usable in this in-class
+  // initializer with libc++, so compute it directly.
+  static constexpr uint32_t kMaxCapacityFromLength(uint32_t length) {
+    uint32_t capacity = 1;
+    while (capacity <= length / 2) capacity *= 2;
+    return capacity;
+  }
+"""
+if new_call in text:
+    print("    hash-table.h already uses kMaxCapacityFromLength")
+elif old_call not in text:
+    print("    kMaxCapacity initializer not found; nothing to do")
+else:
+    text = text.replace(old_call, new_call, 1)
+    text = text.replace("  // Don't shrink a HashTable below this capacity.",
+                        helper + "\n  // Don't shrink a HashTable below this capacity.", 1)
+    open(path, 'w').write(text)
+    print("    hash-table.h: kMaxCapacity computed without std::bit_floor")
+PY
+
 # The checkout targets SDK 10.0.28000.0 and sets NTDDI_VERSION=NTDDI_WIN11_BR.
 # An older SDK (windows-2022 ships 10.0.26100.0) has no NTDDI_WIN11_BR, so the
 # macro expands to an undefined identifier and every SDK header guarded by
