@@ -162,6 +162,7 @@ log "collecting artifact into $DEST"
 rm -rf "$DEST"
 mkdir -p "$DEST/lib" "$DEST/include"
 
+AR_TOOL="$(command -v llvm-ar || command -v ar || true)"
 OBJ_ARCHIVE="$OUT/obj/libv8_objects.a"
 [ -f "$OBJ_ARCHIVE" ] || OBJ_ARCHIVE="$(find "$OUT" -name 'libv8_objects.a' -print -quit || true)"
 if [ -z "$OBJ_ARCHIVE" ] || [ ! -f "$OBJ_ARCHIVE" ]; then
@@ -172,10 +173,20 @@ if [ -z "$OBJ_ARCHIVE" ] || [ ! -f "$OBJ_ARCHIVE" ]; then
   OBJ_ARCHIVE="$OUT/obj/libv8_objects.a"
   RSP="$OUT/v8_objects.rsp"
   mkdir -p "$OUT/obj"
-  ninja -C "$OUT" -t inputs v8 \
-    | grep -E "(^|/)[^/]+\.${OBJ_EXT}\$" | grep -v '^\.\./' | sort -u > "$RSP"
+  if [ "$HOST_OS" = "windows" ]; then
+    # llvm-ar records basenames only, so tooling has to be filtered out of the
+    # member list: path rules still see directories here, and the basename
+    # dedupe keeps the library copy of the generator-only objects.
+    ninja -C "$OUT" -t inputs v8 \
+      | grep -E "(^|/)[^/]+\.${OBJ_EXT}\$" | grep -v '^\.\./' | sort -u \
+      | grep -vE '/(src/torque/ls|src/wasm/fuzzing|test/fuzzer)/' \
+      | grep -vE "/(mksnapshot|snapshot-empty|generate-bytecodes-builtins-list|trap-fuzzer|test-torque-tq|test-torque-tq-csa|implementation-visitor|torque-parser|torque-compiler|torque)\.${OBJ_EXT}\$" \
+      | awk -F/ '!seen[$NF]++' > "$RSP"
+  else
+    ninja -C "$OUT" -t inputs v8 \
+      | grep -E "(^|/)[^/]+\.${OBJ_EXT}\$" | grep -v '^\.\./' | sort -u > "$RSP"
+  fi
   [ -s "$RSP" ] || die "ninja -t inputs v8 listed no objects"
-  AR_TOOL="$(command -v llvm-ar || command -v ar || true)"
   [ -n "$AR_TOOL" ] || die "no ar available to archive v8 objects"
   # Apple's ar has no @response-file support (it reads "@..." as a filename);
   # llvm-ar and GNU ar do, and Windows needs them for the long member list.
@@ -188,8 +199,7 @@ if [ -z "$OBJ_ARCHIVE" ] || [ ! -f "$OBJ_ARCHIVE" ]; then
 fi
 
 if [ "$HOST_OS" = "windows" ]; then
-  # pack_archives.py drives Unix ar and ELF thin archives; a COFF tree needs
-  # neither, so copy the archives straight out.
+  # The member list was already filtered, so the archive is shipped as built.
   cp "$OBJ_ARCHIVE" "$DEST/lib/libv8_objects.a"
   for lib in $(find "$OUT" \( -name 'v8_libbase.*' -o -name 'v8_libplatform.*' \) \
                  | grep -E '\.(lib|a)$' || true); do

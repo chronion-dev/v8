@@ -27,19 +27,20 @@ import tempfile
 
 THIN_MAGIC = b"!<thin>\n"
 
-# Members that never belong in a shipped library. Matched against the member
-# path as recorded by `ar t` (which is the source path for thin archives).
-DROP_BASENAMES = {
-    "mksnapshot.o",
-    "snapshot-empty.o",
-    "generate-bytecodes-builtins-list.o",
-    "trap-fuzzer.o",
-    "test-torque-tq.o",
-    "test-torque-tq-csa.o",
-    "implementation-visitor.o",
-    "torque-parser.o",
-    "torque-compiler.o",
-    "torque.o",
+# Members that never belong in a shipped library, matched by stem so that both
+# ELF (.o) and COFF (.obj) members are covered. Matched against the member path
+# as recorded by `ar t` (which is the source path for thin archives).
+DROP_STEMS = {
+    "mksnapshot",
+    "snapshot-empty",
+    "generate-bytecodes-builtins-list",
+    "trap-fuzzer",
+    "test-torque-tq",
+    "test-torque-tq-csa",
+    "implementation-visitor",
+    "torque-parser",
+    "torque-compiler",
+    "torque",
 }
 
 # Directories that only exist for build tooling or tests.
@@ -50,7 +51,10 @@ DROP_PATH_PARTS = (
 )
 
 # Duplicated generator-tool objects: the library copy is the first one seen.
-DEDUPE_BY_SIZE = {"bytecodes.o", "bytecode-operands.o"}
+DEDUPE_STEMS = {"bytecodes", "bytecode-operands"}
+
+# Archiver to drive; llvm-ar handles COFF members on Windows.
+AR = "ar"
 
 
 def run(cmd, cwd=None):
@@ -64,22 +68,26 @@ def is_thin(path):
 
 
 def member_names(path):
-    out = run(["ar", "t", path]).stdout
+    out = run([AR, "t", path]).stdout
     return [line.strip() for line in out.splitlines() if line.strip()]
 
 
 def should_drop(member, seen):
-    base = os.path.basename(member)
-    if base in DROP_BASENAMES:
+    # Members may be recorded with either separator; match on the slash form but
+    # keep the recorded name for `ar d`.
+    norm = member.replace("\\", "/")
+    base = norm.rsplit("/", 1)[-1]
+    stem = os.path.splitext(base)[0]
+    if stem in DROP_STEMS:
         return True
-    if any(part in member for part in DROP_PATH_PARTS):
+    if any(part in norm for part in DROP_PATH_PARTS):
         return True
-    if base in DEDUPE_BY_SIZE:
+    if stem in DEDUPE_STEMS:
         # bytecodes.cc is compiled twice: once for the library and once for the
         # generate_bytecode_builtins_list tool. Keep the first occurrence.
-        if base in seen:
+        if stem in seen:
             return True
-        seen.add(base)
+        seen.add(stem)
     return False
 
 
@@ -111,7 +119,7 @@ def materialise(archive, workdir):
         shutil.copyfile(src, dest)
         members.append(rel)
     fat = os.path.join(workdir, "fat.a")
-    run(["ar", "rcs", fat] + members, cwd=stage)
+    run([AR, "rcs", fat] + members, cwd=stage)
     return fat
 
 
@@ -125,7 +133,7 @@ def repack(archive, dest, workdir):
         if should_drop(member, seen):
             dropped.append(member)
     if dropped:
-        run(["ar", "d", tmp] + dropped)
+        run([AR, "d", tmp] + dropped)
     os.makedirs(os.path.dirname(dest) or ".", exist_ok=True)
     shutil.move(tmp, dest)
     kept = member_names(dest)
@@ -137,8 +145,12 @@ def repack(archive, dest, workdir):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dest", required=True, help="output directory")
+    ap.add_argument("--ar", default="ar", help="archiver to drive")
     ap.add_argument("archives", nargs="+")
     args = ap.parse_args()
+
+    global AR
+    AR = args.ar
 
     os.makedirs(args.dest, exist_ok=True)
     total_kept = 0
