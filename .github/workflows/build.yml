@@ -107,6 +107,9 @@ jobs:
           powershell -NoProfile -Command "if (-not (Test-Path C:\llvm)) { New-Item -ItemType Junction -Path C:\llvm -Target 'C:\Program Files\LLVM' | Out-Null }" || true
           ls C:/llvm/bin/clang++.exe
           echo "CHRONION_CLANG_BASE=C:/llvm" >> "$GITHUB_ENV"
+          # inspector_protocol's code generator imports jinja2; the runner's
+          # python does not ship it.
+          python -m pip install --quiet jinja2 pyyaml
           clang++ --version
 
       - name: Toolchain (gn v2614, clang)
