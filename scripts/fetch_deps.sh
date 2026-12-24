@@ -50,6 +50,18 @@ ABSEIL_URL="https://chromium.googlesource.com/chromium/src/third_party/abseil-cp
 LIBCLANG_URL="https://storage.googleapis.com/chromium-browser-clang/Linux_x64/rust-libclang-8a9dd7abdf013ec10cfeaaa3685feba18ef1c90c-6-llvmorg-24-init-14453-ge063be79.tar.xz"
 LIBCLANG_SHA="693fd176a27508efb6cbc06b7db9c64abfc19497664dbaf4a9f4d489b8b4239a"
 
+# Pinned by v8/DEPS. dragonbox and fast_float are #included by src/numbers and
+# src/strings, disarm/fadec by the arm64 disassembler that a macOS arm64 build
+# compiles; none of them ship inside the distilled tree.
+DRAGONBOX_REV="beeeef91cf6fef89a4d4ba5e95d47ca64ccb3a44"
+DRAGONBOX_URL="https://chromium.googlesource.com/external/github.com/jk-jeon/dragonbox.git"
+FAST_FLOAT_REV="dbeabeeb3e6791cb96994c2a7a084c36e62ccfb2"
+FAST_FLOAT_URL="https://chromium.googlesource.com/external/github.com/fastfloat/fast_float.git"
+DISARM_REV="2d960dae4b4fb29dba05cfc48210fbed423f3d2c"
+DISARM_URL="https://chromium.googlesource.com/external/github.com/aengelke/disarm.git"
+FADEC_REV="c9f78f532b9004de278489019ab2c6c28ae9746e"
+FADEC_URL="https://chromium.googlesource.com/external/github.com/aengelke/fadec.git"
+
 clone_at() {
   local url="$1" rev="$2" dest="$3"
   if [ -d "$dest/.git" ] && [ "$FORCE" = 0 ]; then
@@ -94,6 +106,18 @@ merge_clone_at() {
 }
 
 command -v git >/dev/null 2>&1 || die "git is required"
+
+log "dragonbox"
+clone_at "$DRAGONBOX_URL" "$DRAGONBOX_REV" "$REPO_ROOT/third_party/dragonbox/src"
+
+log "fast_float"
+clone_at "$FAST_FLOAT_URL" "$FAST_FLOAT_REV" "$REPO_ROOT/third_party/fast_float/src"
+
+log "disarm"
+clone_at "$DISARM_URL" "$DISARM_REV" "$REPO_ROOT/third_party/disarm/src"
+
+log "fadec"
+clone_at "$FADEC_URL" "$FADEC_REV" "$REPO_ROOT/third_party/fadec/src"
 
 log "fp16"
 clone_at "$FP16_URL" "$FP16_REV" "$REPO_ROOT/third_party/fp16/src"
