@@ -41,27 +41,18 @@ jobs:
     name: ${{ matrix.target }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 240
-    # workflow_dispatch may narrow the matrix to one platform; push and pull
-    # request runs leave `target` empty and build every entry.
-    if: ${{ inputs.target == '' || inputs.target == 'all' || inputs.target == matrix.target }}
     # Only the Linux x64 build is required; the other targets are declared
     # supported-but-unverified until their first green run.
     continue-on-error: ${{ matrix.required == false }}
     strategy:
       fail-fast: false
+      # A job-level `if` cannot see `matrix`, so the narrowing happens here:
+      # workflow_dispatch `target` selects one entry, everything else (push,
+      # pull request, `target: all`) builds all three. windows-2022 because
+      # windows-latest ships Visual Studio "18", whose layout
+      # build/toolchain/win/setup_toolchain.py does not understand yet.
       matrix:
-        include:
-          - target: linux-x64
-            os: ubuntu-latest
-            required: true
-          - target: macos-arm64
-            os: macos-latest
-            required: false
-          - target: windows-x64
-            # windows-latest now ships Visual Studio "18", whose layout
-            # build/toolchain/win/setup_toolchain.py does not understand yet.
-            os: windows-2022
-            required: false
+        include: ${{ fromJSON(inputs.target == 'linux-x64' && '[{"target":"linux-x64","os":"ubuntu-latest","required":true}]' || inputs.target == 'macos-arm64' && '[{"target":"macos-arm64","os":"macos-latest","required":false}]' || inputs.target == 'windows-x64' && '[{"target":"windows-x64","os":"windows-2022","required":false}]' || '[{"target":"linux-x64","os":"ubuntu-latest","required":true},{"target":"macos-arm64","os":"macos-latest","required":false},{"target":"windows-x64","os":"windows-2022","required":false}]') }}
     # Windows: use the Visual Studio already on the runner instead of
     # depot_tools' packaged toolchain, which needs gclient. Ignored elsewhere.
     env:
