@@ -177,7 +177,13 @@ if [ -z "$OBJ_ARCHIVE" ] || [ ! -f "$OBJ_ARCHIVE" ]; then
   [ -s "$RSP" ] || die "ninja -t inputs v8 listed no objects"
   AR_TOOL="$(command -v llvm-ar || command -v ar || true)"
   [ -n "$AR_TOOL" ] || die "no ar available to archive v8 objects"
-  ( cd "$OUT" && "$AR_TOOL" -crs "$OBJ_ARCHIVE" "@$RSP" )
+  # Apple's ar has no @response-file support (it reads "@..." as a filename);
+  # llvm-ar and GNU ar do, and Windows needs them for the long member list.
+  if "$AR_TOOL" --version 2>/dev/null | grep -qiE 'llvm|GNU ar'; then
+    ( cd "$OUT" && "$AR_TOOL" -crs "$OBJ_ARCHIVE" "@$RSP" )
+  else
+    ( cd "$OUT" && "$AR_TOOL" -crs "$OBJ_ARCHIVE" $(cat "$RSP") )
+  fi
   info "archived $(wc -l < "$RSP") objects"
 fi
 
