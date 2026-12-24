@@ -1,0 +1,6 @@
+# The distilled tree drops //tools/win, but //third_party/abseil-cpp:absl lists
+# //tools/win/DebugVisualizers:absl in all_dependent_configs on Windows and
+# gn refuses to load the missing file. The visualizers only affect debugger
+# display, so the config stays empty.
+config("absl") {
+}

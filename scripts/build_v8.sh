@@ -83,7 +83,9 @@ if [ -n "$RESOURCE_DIR" ] && [ -d "$RESOURCE_DIR/include" ]; then
   # resource dir lives under the Xcode toolchain, not under /usr, so a guessed
   # base produced ../../../usr/lib/clang/21/include and ninja stopped.
   CLANG_VERSION="$(basename "$RESOURCE_DIR")"
-  CLANG_BASE="$(cd "$RESOURCE_DIR/../.." && pwd)"
+  # <base>/lib/clang/<version> is the layout gn recomposes, so the base is three
+  # levels up from the resource dir, not two.
+  CLANG_BASE="$(cd "$RESOURCE_DIR/../../.." && pwd)"
 else
   CLANG_VERSION="$("$CLANG_BIN" -dumpversion)"
 fi
