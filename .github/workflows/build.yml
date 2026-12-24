@@ -104,7 +104,8 @@ jobs:
           # LLVM lives under "C:/Program Files", and gn emits some of its paths
           # unquoted: lld-link then reads "C:/Program" + "Files/LLVM/...". A
           # junction gives the toolchain a space-free home.
-          cmd //c 'if not exist C:\llvm mklink /J C:\llvm "C:\Program Files\LLVM"' || true
+          powershell -NoProfile -Command "if (-not (Test-Path C:\llvm)) { New-Item -ItemType Junction -Path C:\llvm -Target 'C:\Program Files\LLVM' | Out-Null }" || true
+          ls C:/llvm/bin/clang++.exe
           echo "CHRONION_CLANG_BASE=C:/llvm" >> "$GITHUB_ENV"
           clang++ --version
 
