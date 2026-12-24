@@ -15,6 +15,55 @@ log()  { printf '\n==> %s\n' "$*"; }
 info() { printf '    %s\n' "$*"; }
 die()  { printf 'error: %s\n' "$*" >&2; exit 1; }
 
+log "dropping clang flags this tree's compiler does not know"
+python3 - "$REPO_ROOT" <<'PY'
+import sys
+
+root = sys.argv[1]
+edits = [
+    (
+        "build/config/compiler/BUILD.gn",
+        """    if (!is_wasm) {
+      if (!is_win) {
+        cflags += [ "-fdiagnostics-show-inlining-chain" ]
+      } else {
+        # Combine after https://github.com/llvm/llvm-project/pull/192241
+        cflags += [ "/clang:-fdiagnostics-show-inlining-chain" ]
+      }
+    }
+""",
+        "",
+    ),
+    (
+        "build/config/compiler/BUILD.gn",
+        """    if (!is_wasm) {
+      cflags += [ "-fno-lifetime-dse" ]
+    }
+""",
+        "",
+    ),
+    (
+        "build/config/sanitizers/sanitizers.gni",
+        """        # Prevents `__has_feature(undefined_behavior_sanitizer)`
+        # from evaluating true. Configs defined here are intended to
+        # be usable even in release builds, i.e. as widely as possible.
+        # It's important not to have full-on UBSan workarounds activate
+        # just because we built support for a specific sanitizer.
+        "-fsanitize-ignore-for-ubsan-feature=${invoker.sanitizer}",
+""",
+        "",
+    ),
+]
+for name, old, new in edits:
+    path = "%s/%s" % (root, name)
+    text = open(path).read()
+    if old in text:
+        open(path, "w").write(text.replace(old, new, 1))
+        print("    %s: removed" % name)
+    else:
+        print("    %s: already removed" % name)
+PY
+
 log "making //build/config/clang/BUILD.gn tolerate a system clang layout"
 python3 - "$REPO_ROOT/build/config/clang/BUILD.gn" <<'PY'
 import sys
