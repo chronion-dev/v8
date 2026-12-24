@@ -195,4 +195,38 @@ else:
     print("    already patched")
 PY
 
+log "pointing the Windows toolchain at an installed SDK"
+python3 - "$REPO_ROOT/build/toolchain/win/setup_toolchain.py" <<'PY'
+import os
+import re
+import sys
+
+path = sys.argv[1]
+roots = [r"C:\Program Files (x86)\Windows Kits\10\include",
+         r"C:\Program Files\Windows Kits\10\include"]
+found = []
+for root in roots:
+    if os.path.isdir(root):
+        found += [name for name in os.listdir(root)
+                  if os.path.isdir(os.path.join(root, name, 'um'))]
+if not found:
+    print("    no Windows SDK installed here; leaving SDK_VERSION alone")
+    raise SystemExit
+
+newest = sorted(found, key=lambda v: [int(p) for p in v.split('.') if p.isdigit()])[-1]
+text = open(path).read()
+match = re.search(r"SDK_VERSION = '([^']+)'", text)
+if not match:
+    print("    SDK_VERSION not found; nothing to do")
+elif match.group(1) == newest:
+    print("    SDK_VERSION already %s" % newest)
+else:
+    # gn's setup_toolchain.py runs vcvarsall.bat with this exact version, so an
+    # SDK the image does not ship aborts gn gen with 'Path ...\um ... does not
+    # exist'. The checkout pins a newer SDK than windows-2022 installs.
+    open(path, 'w').write(text.replace(match.group(0),
+                                       "SDK_VERSION = '%s'" % newest, 1))
+    print("    SDK_VERSION %s -> %s" % (match.group(1), newest))
+PY
+
 log "patches applied"
