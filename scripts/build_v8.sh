@@ -142,8 +142,23 @@ rm -rf "$DEST"
 mkdir -p "$DEST/lib" "$DEST/include"
 
 OBJ_ARCHIVE="$OUT/obj/libv8_objects.a"
-[ -f "$OBJ_ARCHIVE" ] || OBJ_ARCHIVE="$(find "$OUT" -name 'libv8_objects.a' -print -quit)"
-[ -n "$OBJ_ARCHIVE" ] && [ -f "$OBJ_ARCHIVE" ] || die "libv8_objects.a not produced"
+[ -f "$OBJ_ARCHIVE" ] || OBJ_ARCHIVE="$(find "$OUT" -name 'libv8_objects.a' -print -quit || true)"
+if [ -z "$OBJ_ARCHIVE" ] || [ ! -f "$OBJ_ARCHIVE" ]; then
+  # v8 is a source_set in this tree, so nothing archives its objects; do it here
+  # from the object list ninja already produced. The archive is the layer's
+  # linkable payload, so it has to exist.
+  log "v8 is a source_set; archiving its objects"
+  OBJ_ARCHIVE="$OUT/obj/libv8_objects.a"
+  RSP="$OUT/v8_objects.rsp"
+  mkdir -p "$OUT/obj"
+  ninja -C "$OUT" -t inputs v8 \
+    | grep -E '(^|/)[^/]+\.o$' | grep -v '^\.\./' | sort -u > "$RSP"
+  [ -s "$RSP" ] || die "ninja -t inputs v8 listed no objects"
+  AR_TOOL="$(command -v llvm-ar || command -v ar || true)"
+  [ -n "$AR_TOOL" ] || die "no ar available to archive v8 objects"
+  ( cd "$OUT" && "$AR_TOOL" -crs "$OBJ_ARCHIVE" "@$RSP" )
+  info "archived $(wc -l < "$RSP") objects"
+fi
 
 python3 "$REPO_ROOT/scripts/pack_archives.py" --dest "$DEST/lib" \
   "$OBJ_ARCHIVE" \
