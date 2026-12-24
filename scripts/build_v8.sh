@@ -86,6 +86,11 @@ if [ -n "$RESOURCE_DIR" ] && [ -d "$RESOURCE_DIR/include" ]; then
   # <base>/lib/clang/<version> is the layout gn recomposes, so the base is three
   # levels up from the resource dir, not two.
   CLANG_BASE="$(cd "$RESOURCE_DIR/../../.." && pwd)"
+  # Under Git Bash, pwd yields /c/... which gn cannot use; ask cygpath for the
+  # mixed form (C:/...) when it exists.
+  if command -v cygpath >/dev/null 2>&1; then
+    CLANG_BASE="$(cygpath -m "$CLANG_BASE")"
+  fi
 else
   CLANG_VERSION="$("$CLANG_BIN" -dumpversion)"
 fi
@@ -93,8 +98,10 @@ GN_ARGS="$(cat "$ARGS_FILE")
 clang_base_path = \"$CLANG_BASE\"
 clang_version = \"$CLANG_VERSION\"
 "
-# Xcode's toolchain has no bin/llvm-ar, so gn's alink action fails with exit 127
-# on the first archive. Fall back to the host's ar when the derived one is gone.
+# Xcode's toolchain has no bin/llvm-ar, so gn's alink fails with exit 127 on the
+# first archive. gn only accepts an "ar" argument where it is declared, and
+# passing it elsewhere trips --fail-on-unused-args, so satisfy the path gn
+# already composes instead of overriding the tool.
 if [ ! -x "$CLANG_BASE/bin/llvm-ar" ]; then
   # Prefer an llvm-ar: gn's alink passes -T -D, which Apple's ar does not take.
   AR_BIN=""
@@ -105,10 +112,10 @@ if [ ! -x "$CLANG_BASE/bin/llvm-ar" ]; then
     if [ -n "$candidate" ] && [ -x "$candidate" ]; then AR_BIN="$candidate"; break; fi
   done
   if [ -n "$AR_BIN" ]; then
-    GN_ARGS="$GN_ARGS
-ar = \"$AR_BIN\"
-"
-    log "no llvm-ar under $CLANG_BASE; archiving with $AR_BIN"
+    mkdir -p "$CLANG_BASE/bin" 2>/dev/null || true
+    ln -sf "$AR_BIN" "$CLANG_BASE/bin/llvm-ar" 2>/dev/null \
+      || sudo ln -sf "$AR_BIN" "$CLANG_BASE/bin/llvm-ar" 2>/dev/null || true
+    log "no llvm-ar under $CLANG_BASE; linked $AR_BIN into place"
   fi
 fi
 
