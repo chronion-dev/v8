@@ -76,8 +76,15 @@ CLANG_BIN="$CLANG_BASE/bin/clang"
 # to hold the resource headers (include/stddef.h and friends), which metagen
 # parses. A hermetic Chromium clang names that directory after the full version;
 # a distro clang truncates it (Ubuntu 20.1.8 ships lib/clang/20). Ask the driver.
-CLANG_VERSION="$(basename "$("$CLANG_BIN" -print-resource-dir 2>/dev/null)" 2>/dev/null || true)"
-if [ -z "$CLANG_VERSION" ] || [ "$CLANG_VERSION" = "." ]; then
+RESOURCE_DIR="$("$CLANG_BIN" -print-resource-dir 2>/dev/null || true)"
+if [ -n "$RESOURCE_DIR" ] && [ -d "$RESOURCE_DIR/include" ]; then
+  # Derive the base from the resource dir instead of trusting a prefix guess:
+  # <base>/lib/clang/<version> is exactly what gn recomposes, and on macOS the
+  # resource dir lives under the Xcode toolchain, not under /usr, so a guessed
+  # base produced ../../../usr/lib/clang/21/include and ninja stopped.
+  CLANG_VERSION="$(basename "$RESOURCE_DIR")"
+  CLANG_BASE="$(cd "$RESOURCE_DIR/../.." && pwd)"
+else
   CLANG_VERSION="$("$CLANG_BIN" -dumpversion)"
 fi
 GN_ARGS="$(cat "$ARGS_FILE")

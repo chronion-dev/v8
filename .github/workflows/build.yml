@@ -87,6 +87,23 @@ jobs:
           choco install ninja -y --no-progress || true
           export PATH="/c/Program Files/LLVM/bin:/c/ProgramData/chocolatey/bin:$PATH"
           clang++ --version
+          # The image can export an INCLUDE naming a Windows SDK it does not
+          # ship (10.0.28000.0 on windows-2022), and gn's setup_toolchain.py
+          # then refuses to generate: 'Path ...\include\10.0.28000.0\um from
+          # environment variable "include" does not exist'. Repoint INCLUDE at
+          # the newest SDK that is actually installed.
+          root="/c/Program Files (x86)/Windows Kits/10/include"
+          if [ -d "$root" ]; then
+            for ver in $(ls "$root" | sort -rV); do
+              if [ -d "$root/$ver/um" ]; then
+                inc="C:\Program Files (x86)\Windows Kits\10\include\$ver"
+                echo "INCLUDE=$inc\um;$inc\ucrt;$inc\shared;$inc\winrt" \
+                  >> "$GITHUB_ENV"
+                echo "using Windows SDK $ver"
+                break
+              fi
+            done
+          fi
 
       - name: Toolchain (gn v2614, clang)
         shell: bash
