@@ -8,6 +8,8 @@
 #   third_party/highway/src         google/highway     (pinned from the tree DEPS)
 #   third_party/abseil-cpp/absl     Chromium's abseil-cpp fork (see below)
 #   third_party/llvm-libc/src       shim only, see shims/
+#   third_party/googletest/src      headers only; v8/testing/gtest forwards to
+#                                   it for FRIEND_TEST in production headers
 #   third_party/llvm-libclang       libclang for metagen
 #                                   Linux: Chromium GCS tarball (sha256 pinned)
 #                                   macOS/Windows: pip `libclang`, passed to GN via
@@ -42,6 +44,8 @@ HIGHWAY_URL="https://chromium.googlesource.com/external/github.com/google/highwa
 # checkout leaves those targets with no input. Verified complete: every source
 # named by every absl/**/BUILD.gn exists at this revision.
 ABSEIL_REV="668779a390ada1db7ef82fe598766db13a38810b"
+GOOGLETEST_REV="0b656495436f57212be8700794a3d5fb14000c5f"
+GOOGLETEST_URL="https://chromium.googlesource.com/external/github.com/google/googletest.git"
 ABSEIL_URL="https://chromium.googlesource.com/chromium/src/third_party/abseil-cpp"
 LIBCLANG_URL="https://storage.googleapis.com/chromium-browser-clang/Linux_x64/rust-libclang-8a9dd7abdf013ec10cfeaaa3685feba18ef1c90c-6-llvmorg-24-init-14453-ge063be79.tar.xz"
 LIBCLANG_SHA="693fd176a27508efb6cbc06b7db9c64abfc19497664dbaf4a9f4d489b8b4239a"
@@ -96,6 +100,9 @@ clone_at "$FP16_URL" "$FP16_REV" "$REPO_ROOT/third_party/fp16/src"
 
 log "highway"
 clone_at "$HIGHWAY_URL" "$HIGHWAY_REV" "$REPO_ROOT/third_party/highway/src"
+
+log "googletest (headers)"
+clone_at "$GOOGLETEST_URL" "$GOOGLETEST_REV" "$REPO_ROOT/third_party/googletest/src"
 
 log "abseil-cpp"
 merge_clone_at "$ABSEIL_URL" "$ABSEIL_REV" "$REPO_ROOT/third_party/abseil-cpp/absl"

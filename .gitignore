@@ -17,3 +17,6 @@ __pycache__/
 
 # Marker written by scripts/fetch_deps.sh
 third_party/abseil-cpp/absl/.chronion-deps-rev
+
+# Fetched by scripts/fetch_deps.sh
+third_party/googletest/src/
