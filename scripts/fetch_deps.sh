@@ -120,7 +120,10 @@ if [ "$HOST_OS" = "linux" ]; then
     echo "$LIBCLANG_SHA  $tmp/libclang.tar.xz" | sha256sum -c - >/dev/null \
       || die "llvm-libclang checksum mismatch"
     mkdir -p "$REPO_ROOT/third_party/llvm-libclang"
-    tar -xJf "$tmp/libclang.tar.xz" -C "$REPO_ROOT/third_party/llvm-libclang" --strip-components=1
+    # The tarball has no top-level directory: lib/, include/ and bindings/ are
+    # at the root, and //v8/BUILD.gn wants lib/libclang.so plus
+    # bindings/python/clang/*.py at exactly those paths.
+    tar -xJf "$tmp/libclang.tar.xz" -C "$REPO_ROOT/third_party/llvm-libclang"
     rm -rf "$tmp"
     info "extracted third_party/llvm-libclang"
   fi
