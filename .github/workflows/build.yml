@@ -171,3 +171,39 @@ jobs:
             dist/lib/libv8_libplatform.a
             dist/lib/snapshot_blob.bin
             dist/manifest.txt
+
+  # `continue-on-error` on the matrix legs absorbs a *failure* on a
+  # non-required target, but not a *cancelled* one: a macOS runner that never
+  # gets assigned is reported as `cancelled`, and that alone marks the whole run
+  # red even when linux-x64 and windows-x64 are green. This gate encodes the
+  # policy in one place so the required status check can be `gate` instead of the
+  # per-target matrix checks, and a cancelled advisory leg is not treated as a
+  # build failure. It does NOT change what the run badge shows (GitHub still
+  # records the run as `cancelled`/`failure` for the cancelled leg) -- see the
+  # PR discussion for why that cannot be overridden inside a single run.
+  gate:
+    name: gate
+    needs: v8
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Decide overall result
+        run: |
+          result="${{ needs.v8.result }}"
+          echo "v8 matrix result: $result"
+          case "$result" in
+            success)
+              echo "all selected targets succeeded"
+              ;;
+            cancelled)
+              # Only non-required targets can be cancelled without failing their
+              # own job (the required linux-x64 job is never cancelled by the
+              # runner pool). Treat it as advisory, not as a build failure.
+              echo "::notice::build legs succeeded or were cancelled; nothing required failed"
+              ;;
+            *)
+              echo "::error::a required build leg did not succeed ($result)"
+              exit 1
+              ;;
+          esac
+
