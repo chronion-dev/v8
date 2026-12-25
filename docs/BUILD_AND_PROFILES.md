@@ -86,11 +86,11 @@ need `depot_tools` or a `gclient` sync.
 | Platform | State | Detail |
 | --- | --- | --- |
 | `linux-x64` | **verified green** | run [51519654746](https://github.com/chronion-dev/v8/actions/runs/51519654746): `[1656/1656]`, 1,642 objects archived, 108 min |
-| `macos-arm64` | in progress | builds for a while, then stops in `v8/src/objects/hash-table.h` (`std::bit_floor` in an in-class initializer is rejected by libc++) |
-| `windows-x64` | in progress | the original SDK blocker (`FILE_INFO_BY_HANDLE_CLASS`, SDK 10.0.26100.0 vs the pinned 10.0.28000.0) is fixed; the build now stops later, on missing `<optional>` in `v8/src/wasm/wasm-objects.h` |
+| `macos-arm64` | **verified green** | run [51681913786](https://github.com/chronion-dev/v8/actions/runs/51681913786): `[1662/1662]`, 1,694 objects archived, 101 min |
+| `windows-x64` | **verified green** | run [51614455190](https://github.com/chronion-dev/v8/actions/runs/51614455190): `[1664/1664]`, 1,619 objects archived, 128 files, 71 min |
 
-Both non-Linux targets compile the bulk of the engine before stopping, so the
-tree itself is fine; what is left is per-platform standard-library strictness.
+All three targets now build end to end; the tree itself is fine, and what
+remains for a new platform is its toolchain and archive handling.
 
 ### Why the first build is slow
 

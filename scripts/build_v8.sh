@@ -162,7 +162,21 @@ log "collecting artifact into $DEST"
 rm -rf "$DEST"
 mkdir -p "$DEST/lib" "$DEST/include"
 
-AR_TOOL="$(command -v llvm-ar || command -v ar || true)"
+# gn writes thin archives (!<thin>) for the static libraries, and Apple's ar
+# cannot list one: `ar t` exits 1, which pack_archives.py reads as a broken
+# archive. llvm-ar reads both flavours, but Homebrew's LLVM is keg-only, so
+# `llvm-ar` is not on PATH on a macOS runner. Resolve a real llvm-ar -- the one
+# linked into the toolchain above, or Homebrew's keg path -- before falling
+# back to ar.
+AR_TOOL="$(command -v llvm-ar || true)"
+if [ -z "$AR_TOOL" ]; then
+  for candidate in "$CLANG_BASE/bin/llvm-ar" \
+                   /opt/homebrew/opt/llvm/bin/llvm-ar \
+                   /usr/local/opt/llvm/bin/llvm-ar; do
+    if [ -x "$candidate" ]; then AR_TOOL="$candidate"; break; fi
+  done
+fi
+[ -n "$AR_TOOL" ] || AR_TOOL="$(command -v ar || true)"
 OBJ_ARCHIVE="$OUT/obj/libv8_objects.a"
 [ -f "$OBJ_ARCHIVE" ] || OBJ_ARCHIVE="$(find "$OUT" -name 'libv8_objects.a' -print -quit || true)"
 if [ -z "$OBJ_ARCHIVE" ] || [ ! -f "$OBJ_ARCHIVE" ]; then
@@ -207,7 +221,11 @@ if [ "$HOST_OS" = "windows" ]; then
   done
   info "copied $(ls -1 "$DEST/lib" | wc -l) libraries"
 else
+  # --ar must be the resolved absolute path: pack_archives.py's own llvm-ar
+  # fallback looks the tool up by bare name on PATH, which misses the keg-only
+  # macOS install and leaves thin archives unreadable.
   python3 "$REPO_ROOT/scripts/pack_archives.py" --dest "$DEST/lib" \
+    --ar "$AR_TOOL" \
     "$OBJ_ARCHIVE" \
     "$OUT/obj/v8/libv8_libbase.a" \
     "$OUT/obj/v8/libv8_libplatform.a"

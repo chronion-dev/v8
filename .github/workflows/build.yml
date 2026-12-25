@@ -31,6 +31,7 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 env:
   CHRONION_VERSION: "143.0.7499.0"
@@ -171,3 +172,40 @@ jobs:
             dist/lib/libv8_libplatform.a
             dist/lib/snapshot_blob.bin
             dist/manifest.txt
+
+  # `continue-on-error` on the matrix legs absorbs a *failure* on a
+  # non-required target, but not a job that never got a runner: that leg is
+  # reported `cancelled` (and the matrix aggregate as `abandoned`), which alone
+  # marks the whole run red even when linux-x64 and windows-x64 are green. This
+  # gate inspects the real per-job conclusions and fails only when a required
+  # target (linux-x64) did not succeed, so a capacity-cancelled advisory leg no
+  # longer counts as a build failure. Make `gate` the required status check.
+  gate:
+    name: gate
+    needs: v8
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Decide overall result
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.run_id }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          jobs=$(curl -sf -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/$REPO/actions/runs/$RUN_ID/jobs?per_page=100")
+          echo "$jobs" | jq -r '.jobs[] | "  \(.name): \(.conclusion)"'
+          status=0
+          for req in linux-x64; do
+            concl=$(echo "$jobs" | jq -r --arg n "$req" \
+              '[.jobs[] | select(.name == $n) | .conclusion] | first // empty')
+            if [ -n "$concl" ] && [ "$concl" != "success" ] && [ "$concl" != "skipped" ]; then
+              echo "::error::required target $req concluded '$concl'"
+              status=1
+            fi
+          done
+          [ "$status" -eq 0 ] && echo "::notice::no required target failed; advisory cancellations are ignored"
+          exit "$status"
+
+
