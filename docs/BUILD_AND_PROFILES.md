@@ -86,12 +86,11 @@ need `depot_tools` or a `gclient` sync.
 | Platform | State | Detail |
 | --- | --- | --- |
 | `linux-x64` | **verified green** | run [51519654746](https://github.com/chronion-dev/v8/actions/runs/51519654746): `[1656/1656]`, 1,642 objects archived, 108 min |
-| `macos-arm64` | in progress | builds for a while, then stops in `v8/src/objects/hash-table.h` (`std::bit_floor` in an in-class initializer is rejected by libc++) |
+| `macos-arm64` | **verified green** | run [51681913786](https://github.com/chronion-dev/v8/actions/runs/51681913786): `[1662/1662]`, 1,694 objects archived, 101 min |
 | `windows-x64` | **verified green** | run [51614455190](https://github.com/chronion-dev/v8/actions/runs/51614455190): `[1664/1664]`, 1,619 objects archived, 128 files, 71 min |
 
-`windows-x64` now builds end to end. `macos-arm64` compiles the whole engine
-and is being brought up through archive packaging; the tree itself is fine, and
-what remains is per-platform toolchain and archive handling.
+All three targets now build end to end; the tree itself is fine, and what
+remains for a new platform is its toolchain and archive handling.
 
 ### Why the first build is slow
 
